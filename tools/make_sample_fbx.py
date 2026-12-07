@@ -13,11 +13,14 @@ cases the viewer has to get right:
 - One wall with two materials: block core and a painted inside face.
 - A glazed panel with a see-through material.
 - One air handling unit geometry used twice, and the second copy mirrored
-  (scale -1 in X), the way Revit writes a mirrored family.
+  (scale -1 in X), the way Revit writes a mirrored family. It has two
+  materials: a green casing and a galvanised collar.
 - A supply duct along the ceiling.
 
 The file is ASCII FBX 7.4, which three.js FBXLoader reads the same way it
-reads Revit's binary files. About 25 kB.
+reads Revit's binary files. About 10 kB.
+
+The colours match its IFC twin, tools/make_sample_plant_room_ifc.py.
 
 Run:   python3 tools/make_sample_fbx.py
 Needs: Python 3 only.
@@ -140,11 +143,12 @@ class Doc:
 
 d = Doc()
 concrete = d.material("Concrete - Cast-in-Place Gray", (0.62, 0.62, 0.6))
-block = d.material("Masonry - Concrete Block", (0.74, 0.72, 0.68))
+block = d.material("Masonry - Concrete Block", (0.8, 0.7, 0.55))
 paint = d.material("Paint - Off White", (0.93, 0.92, 0.88))
 glass = d.material("Glass", (0.55, 0.7, 0.78), opacity=0.3)
-steel = d.material("Metal - Painted - Gray", (0.5, 0.54, 0.58))
-duct = d.material("Galvanised Steel", (0.78, 0.8, 0.82))
+green = d.material("Metal - Painted - Green", (0.3, 0.55, 0.38))
+galv = d.material("Galvanised Steel", (0.78, 0.8, 0.82))
+duct = d.material("Supply Air - Blue", (0.3, 0.55, 0.85))
 
 W, D, H, T = 8.0, 6.0, 3.2, 0.2      # room inside 8 x 6 m, 3.2 m to the slab, 200 mm walls
 
@@ -168,10 +172,11 @@ d.model("Fixed Window: 2000 x 1500mm [312105]", pane, [glass])
 # air handling unit, 2.4 x 1.2 x 1.6 m, as one geometry used twice. Its local origin is one
 # corner, so the mirrored copy (scale -1 in X) lands beside the first, the way Revit places it
 ahu = d.geometry([box(0, 0, 0, 2.4, 1.2, 1.6, offset=(0, 0, 0)),             # casing
-                  box(2.4, 0.3, 0.9, 2.9, 0.9, 1.4, offset=(0, 0, 0))])     # outlet collar
-d.model("AHU: Packaged 5000 L/s [312106]", ahu, [steel],
+                  box(2.4, 0.3, 0.9, 2.9, 0.9, 1.4, offset=(0, 0, 0))],     # outlet collar
+                 face_materials=[0] * 6 + [1] * 6)
+d.model("AHU: Packaged 5000 L/s [312106]", ahu, [green, galv],
         translate=(SITE[0] + 0.6 * FT, SITE[1] + 3.8 * FT, SITE[2]))
-d.model("AHU: Packaged 5000 L/s [312107]", ahu, [steel],
+d.model("AHU: Packaged 5000 L/s [312107]", ahu, [green, galv],
         translate=(SITE[0] + 7.4 * FT, SITE[1] + 3.8 * FT, SITE[2]), scale=(-1, 1, 1))
 
 # supply duct 600 x 400 mm along the room under the slab, with two drops to the units

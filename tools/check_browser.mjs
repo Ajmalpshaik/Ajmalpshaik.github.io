@@ -493,13 +493,16 @@ for (const page of PAGES) {
   await gpu.close();
 }
 
-// ---- the AR Viewer: the sample model, its USDZ, and AR on Android --------------
+// ---- the AR Viewer: the samples, their USDZ, and AR on Android -----------------
 // The sample is a plant room written the way a Revit FBX arrives (made by
 // tools/make_sample_fbx.py): feet, Z up, far from the origin, a wall with two
-// materials and a mirrored air handling unit. The USDZ must carry no negative
-// scale, which AR Quick Look shows inside out. Android AR runs against
-// tools/xr_mock.js, a scripted stand-in for a phone: it proves the page starts,
-// places, moves and ends an AR session cleanly, not how AR looks on a phone.
+// materials and a mirrored air handling unit. Its IFC twin
+// (tools/make_sample_plant_room_ifc.py) is written the way a Revit IFC arrives:
+// millimetres, surface-style colours, a mirrored shared shape, a room and a wall
+// opening that must not show. The USDZ must carry no negative scale, which AR
+// Quick Look shows inside out. Android AR runs against tools/xr_mock.js, a
+// scripted stand-in for a phone: it proves the page starts, places, moves and
+// ends an AR session cleanly, not how AR looks on a phone.
 {
   const { unzipSync, strFromU8 } = await import(pathToFileURL(join(ROOT, 'node_modules', 'three', 'examples', 'jsm', 'libs', 'fflate.module.js')));
   const gpu = await launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -519,6 +522,16 @@ for (const page of PAGES) {
     });
     const text = (sel) => p.$eval(sel, (e) => e.textContent.trim());
     const settled = (id) => p.waitForFunction((i) => /\b(ok|error|warn)\b/.test(document.getElementById(i).className), id, { timeout: 60000 });
+    // the status of the run before stays up until the next one settles, so clear it first
+    const fresh = () => p.evaluate(() => { for (const i of ['arvStatus', 'arvMakeStatus']) document.getElementById(i).className = 'arv-status'; });
+    const usdaOf = async () => {
+      const bytes = await p.evaluate(async () => Array.from(new Uint8Array(await (await fetch(document.getElementById('arvDL').href)).arrayBuffer())));
+      return strFromU8(unzipSync(new Uint8Array(bytes))['model.usda']);
+    };
+    const mirroredIn = (usda) => [...usda.matchAll(/matrix4d xformOp:transform = \( \(([^)]*)\), \(([^)]*)\), \(([^)]*)\)/g)].filter((m) => {
+      const [a, b, c] = [m[1], m[2], m[3]].map((r) => r.split(',').map(Number));
+      return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]) < 0;
+    }).length;
     await p.goto(url('toolbox/ar-viewer/index.html'));
 
     await p.click('#arvSample');
@@ -539,20 +552,50 @@ for (const page of PAGES) {
     if (!(await p.$eval('#arvMakeStatus', (e) => e.classList.contains('ok')))) {
       fail(`${tag}: the USDZ was not made — ${await text('#arvMakeStatus')}`);
     } else {
-      const bytes = await p.evaluate(async () => Array.from(new Uint8Array(await (await fetch(document.getElementById('arvDL').href)).arrayBuffer())));
-      const files = unzipSync(new Uint8Array(bytes));
-      const usda = strFromU8(files['model.usda']);
-      const mirrored = [...usda.matchAll(/matrix4d xformOp:transform = \( \(([^)]*)\), \(([^)]*)\), \(([^)]*)\)/g)].filter((m) => {
-        const [a, b, c] = [m[1], m[2], m[3]].map((r) => r.split(',').map(Number));
-        return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]) < 0;
-      }).length;
+      const usda = await usdaOf();
+      const mirrored = mirroredIn(usda);
       if (mirrored) fail(`${tag}: the USDZ has ${mirrored} mirrored transform(s); AR Quick Look shows those inside out`);
       const parts = (usda.match(/prepend references/g) || []).length;
-      if (parts !== 6) fail(`${tag}: the USDZ has ${parts} meshes, expected 6 (one per material)`);
+      if (parts !== 7) fail(`${tag}: the USDZ has ${parts} meshes, expected 7 (one per material)`);
       if (!usda.includes('0.003048')) fail(`${tag}: the USDZ is not at 1:100 (no 0.003048 scale on the model)`);
       if (!/\.usdz$/.test(await p.$eval('#arvDL', (e) => e.download))) fail(`${tag}: the download is not named .usdz`);
     }
     const shown = (sel) => p.$eval(sel, (e) => !e.hidden && getComputedStyle(e).display !== 'none');
+
+    // the IFC twin: read by web-ifc in a worker, with its own colours. AR below runs on it.
+    await fresh();
+    await p.click('#arvSampleIfc');
+    await settled('arvStatus');
+    if (!(await p.$eval('#arvStatus', (e) => e.classList.contains('ok')))) {
+      fail(`${tag}: the IFC sample did not open — ${await text('#arvStatus')}`);
+      await ctx.close();
+      continue;
+    }
+    const ifcSizes = [await text('#arvX'), await text('#arvY'), await text('#arvH')].join(' / ');
+    if (ifcSizes !== '8.40 m / 6.40 m / 3.45 m') fail(`${tag}: the IFC sample measures ${ifcSizes}, expected 8.40 m / 6.40 m / 3.45 m`);
+    // eight elements: the room and the window opening are left out
+    if (await text('#arvObjs') !== '8') fail(`${tag}: the IFC sample shows ${await text('#arvObjs')} objects, expected 8 (no room, no opening)`);
+    const unit = await p.$eval('#arvUnit', (e) => ({ value: e.value, off: e.disabled }));
+    if (unit.value !== 'm' || !unit.off) fail(`${tag}: with an IFC the unit should be metres and locked, it is ${JSON.stringify(unit)}`);
+    if (!(await text('#arvDeclared')).includes('millimetres')) fail(`${tag}: the IFC's own unit (millimetres) is not shown`);
+    await fresh();
+    await p.click('#arvMake');
+    await settled('arvMakeStatus');
+    if (!(await p.$eval('#arvMakeStatus', (e) => e.classList.contains('ok')))) {
+      fail(`${tag}: the IFC's USDZ was not made — ${await text('#arvMakeStatus')}`);
+    } else {
+      const usda = await usdaOf();
+      const mirrored = mirroredIn(usda);
+      if (mirrored) fail(`${tag}: the IFC's USDZ has ${mirrored} mirrored transform(s)`);
+      const parts = (usda.match(/prepend references/g) || []).length;
+      if (parts !== 8) fail(`${tag}: the IFC's USDZ has ${parts} meshes, expected 8 (one per colour)`);
+      // the surface-style colours, in the linear values USD expects: green casing, blue duct, and the glass
+      const colours = [...usda.matchAll(/inputs:diffuseColor = \(([^)]*)\)/g)].map((m) => m[1].split(',').map(Number));
+      const has = (want) => colours.some((c) => c.every((v, i) => Math.abs(v - want[i]) < 0.002));
+      if (!has([0.0732, 0.2633, 0.1193])) fail(`${tag}: the IFC's green (Metal - Painted - Green) is not in the USDZ`);
+      if (!has([0.0732, 0.2633, 0.6921])) fail(`${tag}: the IFC's blue (Supply Air - Blue) is not in the USDZ`);
+      if (!/inputs:opacity = 0\.3\d*\b/.test(usda)) fail(`${tag}: the IFC's glass is not see-through in the USDZ`);
+    }
 
     if (phone === 'iphone') {
       if (!(await shown('#arvAR'))) fail(`${tag}: no View in AR link for Quick Look`);
@@ -642,6 +685,18 @@ for (const page of PAGES) {
         await p.waitForFunction(() => document.getElementById('arx').hidden, null, { timeout: 10000 }).catch(() => fail(`${tag}: the second AR session did not close`));
       }
     }
+
+    // back to an FBX after an IFC: the unit is free again and starts from the file's own
+    await fresh();
+    await p.click('#arvSample');
+    await settled('arvStatus');
+    const again = await p.$eval('#arvUnit', (e) => ({ value: e.value, off: e.disabled }));
+    if (again.value !== 'ft' || again.off) fail(`${tag}: after an IFC, the FBX unit is ${JSON.stringify(again)}, expected feet and free to change`);
+    // a file named .ifc that is not one is turned away with a reason, before anything is loaded
+    await fresh();
+    await p.setInputFiles('#arvFile', { name: 'notes.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from('not an IFC') });
+    await settled('arvStatus');
+    if (!(await text('#arvStatus')).includes('ISO-10303-21')) fail(`${tag}: a file that is not an IFC got "${await text('#arvStatus')}"`);
     await ctx.close();
   }
   await gpu.close();
