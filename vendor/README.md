@@ -25,12 +25,13 @@ To update: `npm i lenis` and copy `dist/lenis.min.js` here.
 Removed on 2026-11-21 with the redesign: `gsap.min.js` and
 `ScrollTrigger.min.js`. Nothing on the new site uses them.
 
-`web-ifc/` is the IFC reader behind `/toolbox/bim-viewer/`. It runs in that
-page's worker, which cannot use an import map, so it is served from here rather
-than from a CDN. Only the single-threaded build is kept: the multithreaded one
-needs cross-origin isolation headers that GitHub Pages cannot send. To update:
+`web-ifc/` is the IFC reader behind `/toolbox/bim-viewer/` and
+`/toolbox/ar-viewer/`. It runs in each page's worker (`ifc-worker.js`), which
+cannot use an import map, so it is served from here rather than from a CDN.
+Only the single-threaded build is kept: the multithreaded one needs
+cross-origin isolation headers that GitHub Pages cannot send. To update:
 `npm i web-ifc@<version>`, copy `web-ifc-api.js`, `web-ifc.wasm` and
-`LICENSE.md` here, and change the version in the BIM Viewer's notes.
+`LICENSE.md` here, and change the version in the notes of both viewers.
 
 The walk view's Soldier and X Bot are Adobe Mixamo characters from the three.js
 examples. Mixamo allows them in a project but not re-sharing the files, so they
