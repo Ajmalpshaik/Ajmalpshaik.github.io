@@ -499,7 +499,9 @@ for (const page of PAGES) {
 // materials and a mirrored air handling unit. Its IFC twin
 // (tools/make_sample_plant_room_ifc.py) is written the way a Revit IFC arrives:
 // millimetres, surface-style colours, a mirrored shared shape, a room and a wall
-// opening that must not show. The USDZ must carry no negative scale, which AR
+// opening that must not show. Its USDZ twin (tools/make_sample_plant_room_usdz.py)
+// is written with Pixar's USD library the way another program writes one. A
+// USDZ made here must carry no negative scale, which AR
 // Quick Look shows inside out. Android AR runs against tools/xr_mock.js, a
 // scripted stand-in for a phone: it proves the page starts, places, moves and
 // ends an AR session cleanly, not how AR looks on a phone.
@@ -524,10 +526,13 @@ for (const page of PAGES) {
     const settled = (id) => p.waitForFunction((i) => /\b(ok|error|warn)\b/.test(document.getElementById(i).className), id, { timeout: 60000 });
     // the status of the run before stays up until the next one settles, so clear it first
     const fresh = () => p.evaluate(() => { for (const i of ['arvStatus', 'arvMakeStatus']) document.getElementById(i).className = 'arv-status'; });
-    const usdaOf = async () => {
-      const bytes = await p.evaluate(async () => Array.from(new Uint8Array(await (await fetch(document.getElementById('arvDL').href)).arrayBuffer())));
-      return strFromU8(unzipSync(new Uint8Array(bytes))['model.usda']);
-    };
+    const madeBytes = () => p.evaluate(async () => Array.from(new Uint8Array(await (await fetch(document.getElementById('arvDL').href)).arrayBuffer())));
+    const usdaOf = async () => strFromU8(unzipSync(new Uint8Array(await madeBytes()))['model.usda']);
+    // the colours in a USDZ, in the linear values USD stores
+    const hasColour = (usda, want) => [...usda.matchAll(/inputs:diffuseColor = \(([^)]*)\)/g)]
+      .some((m) => m[1].split(',').map(Number).every((v, i) => Math.abs(v - want[i]) < 0.002));
+    const GREEN = [0.0732, 0.2633, 0.1193], BLUE = [0.0732, 0.2633, 0.6921];   // the samples' AHU and duct
+    const isOk = (id) => p.$eval('#' + id, (e) => e.classList.contains('ok'));
     const mirroredIn = (usda) => [...usda.matchAll(/matrix4d xformOp:transform = \( \(([^)]*)\), \(([^)]*)\), \(([^)]*)\)/g)].filter((m) => {
       const [a, b, c] = [m[1], m[2], m[3]].map((r) => r.split(',').map(Number));
       return a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0]) < 0;
@@ -590,16 +595,62 @@ for (const page of PAGES) {
       const parts = (usda.match(/prepend references/g) || []).length;
       if (parts !== 8) fail(`${tag}: the IFC's USDZ has ${parts} meshes, expected 8 (one per colour)`);
       // the surface-style colours, in the linear values USD expects: green casing, blue duct, and the glass
-      const colours = [...usda.matchAll(/inputs:diffuseColor = \(([^)]*)\)/g)].map((m) => m[1].split(',').map(Number));
-      const has = (want) => colours.some((c) => c.every((v, i) => Math.abs(v - want[i]) < 0.002));
-      if (!has([0.0732, 0.2633, 0.1193])) fail(`${tag}: the IFC's green (Metal - Painted - Green) is not in the USDZ`);
-      if (!has([0.0732, 0.2633, 0.6921])) fail(`${tag}: the IFC's blue (Supply Air - Blue) is not in the USDZ`);
+      if (!hasColour(usda, GREEN)) fail(`${tag}: the IFC's green (Metal - Painted - Green) is not in the USDZ`);
+      if (!hasColour(usda, BLUE)) fail(`${tag}: the IFC's blue (Supply Air - Blue) is not in the USDZ`);
       if (!/inputs:opacity = 0\.3\d*\b/.test(usda)) fail(`${tag}: the IFC's glass is not see-through in the USDZ`);
     }
+
+    // The USDZ twin, as another program writes one (tools/make_sample_plant_room_usdz.py,
+    // with Pixar's own USD library): binary USD, centimetres, Z up, an image texture,
+    // two materials on one mesh, a mirrored copy, colours stored linear. It must be read
+    // in metres, keep the colours the file means (three.js reads them too dark unless
+    // the page corrects it), and a USDZ made here must open here again unchanged.
+    const checkUsdz = async () => {
+      await fresh();
+      await p.click('#arvSampleUsdz');
+      await settled('arvStatus');
+      if (!(await isOk('arvStatus'))) return fail(`${tag}: the USDZ sample did not open — ${await text('#arvStatus')}`);
+      const sz = [await text('#arvX'), await text('#arvY'), await text('#arvH')].join(' / ');
+      if (sz !== '8.40 m / 6.40 m / 3.45 m') fail(`${tag}: the USDZ sample measures ${sz}, expected 8.40 m / 6.40 m / 3.45 m`);
+      // floor, three walls, window, duct, and a casing and a collar on each unit
+      if (await text('#arvObjs') !== '10') fail(`${tag}: the USDZ sample shows ${await text('#arvObjs')} objects, expected 10`);
+      const u = await p.$eval('#arvUnit', (e) => ({ value: e.value, off: e.disabled }));
+      if (u.value !== 'm' || !u.off) fail(`${tag}: with a USDZ the unit should be metres and locked, it is ${JSON.stringify(u)}`);
+      await p.selectOption('#arvScale', '1');
+      await fresh();
+      await p.click('#arvMake');
+      await settled('arvMakeStatus');
+      if (!(await isOk('arvMakeStatus'))) return fail(`${tag}: no USDZ was made from the USDZ sample — ${await text('#arvMakeStatus')}`);
+      const bytes = await madeBytes();
+      const files = unzipSync(new Uint8Array(bytes));
+      const usda = strFromU8(files['model.usda']);
+      const mirrored = mirroredIn(usda);
+      if (mirrored) fail(`${tag}: the USDZ made from the USDZ sample has ${mirrored} mirrored transform(s)`);
+      const parts = (usda.match(/prepend references/g) || []).length;
+      if (parts !== 7) fail(`${tag}: the USDZ made from the USDZ sample has ${parts} meshes, expected 7 (one per material)`);
+      if (!Object.keys(files).some((k) => /\.png$/i.test(k))) fail(`${tag}: the floor's image texture did not carry into the USDZ`);
+      if (!hasColour(usda, GREEN)) fail(`${tag}: the USDZ sample's green is not kept as the file means it (read as sRGB?)`);
+      if (!hasColour(usda, BLUE)) fail(`${tag}: the USDZ sample's blue is not kept as the file means it (read as sRGB?)`);
+      if (!/inputs:opacity = 0\.3\d*\b/.test(usda)) fail(`${tag}: the USDZ sample's glass is not see-through`);
+      // open the USDZ made here, and make one from it again: same size, same colours
+      await fresh();
+      await p.setInputFiles('#arvFile', { name: 'made-here.usdz', mimeType: 'model/vnd.usdz+zip', buffer: Buffer.from(bytes) });
+      await settled('arvStatus');
+      if (!(await isOk('arvStatus'))) return fail(`${tag}: a USDZ made here does not open here — ${await text('#arvStatus')}`);
+      const sz2 = [await text('#arvX'), await text('#arvY'), await text('#arvH')].join(' / ');
+      if (sz2 !== sz) fail(`${tag}: a USDZ made here opens at ${sz2}, it was made at ${sz}`);
+      await fresh();
+      await p.click('#arvMake');
+      await settled('arvMakeStatus');
+      if (!(await isOk('arvMakeStatus'))) return fail(`${tag}: no USDZ was made from a reopened USDZ — ${await text('#arvMakeStatus')}`);
+      const again = await usdaOf();
+      if (!hasColour(again, GREEN) || !hasColour(again, BLUE)) fail(`${tag}: the colours changed when a USDZ made here was opened and made again`);
+    };
 
     if (phone === 'iphone') {
       if (!(await shown('#arvAR'))) fail(`${tag}: no View in AR link for Quick Look`);
       if (await shown('#arvXR')) fail(`${tag}: the Android AR button shows on an iPhone`);
+      await checkUsdz();
       await ctx.close();
       continue;
     }
@@ -686,17 +737,26 @@ for (const page of PAGES) {
       }
     }
 
-    // back to an FBX after an IFC: the unit is free again and starts from the file's own
+    // the USDZ twin, after AR has run on the IFC
+    await checkUsdz();
+
+    // back to an FBX after a USDZ: the unit is free again and starts from the file's own
     await fresh();
     await p.click('#arvSample');
     await settled('arvStatus');
     const again = await p.$eval('#arvUnit', (e) => ({ value: e.value, off: e.disabled }));
-    if (again.value !== 'ft' || again.off) fail(`${tag}: after an IFC, the FBX unit is ${JSON.stringify(again)}, expected feet and free to change`);
-    // a file named .ifc that is not one is turned away with a reason, before anything is loaded
-    await fresh();
-    await p.setInputFiles('#arvFile', { name: 'notes.ifc', mimeType: 'application/octet-stream', buffer: Buffer.from('not an IFC') });
-    await settled('arvStatus');
-    if (!(await text('#arvStatus')).includes('ISO-10303-21')) fail(`${tag}: a file that is not an IFC got "${await text('#arvStatus')}"`);
+    if (again.value !== 'ft' || again.off) fail(`${tag}: after a USDZ, the FBX unit is ${JSON.stringify(again)}, expected feet and free to change`);
+    // files that are not what their name says are turned away with a reason, before anything is loaded
+    for (const [name, body, want] of [
+      ['notes.ifc', 'not an IFC', 'ISO-10303-21'],
+      ['notes.usdz', 'not a USDZ', 'not a USDZ package'],
+      ['model.usd', '#usda 1.0', 'choose the .usdz package'],
+    ]) {
+      await fresh();
+      await p.setInputFiles('#arvFile', { name, mimeType: 'application/octet-stream', buffer: Buffer.from(body) });
+      await settled('arvStatus');
+      if (!(await text('#arvStatus')).includes(want)) fail(`${tag}: ${name} got "${await text('#arvStatus')}", expected it to say "${want}"`);
+    }
     await ctx.close();
   }
   await gpu.close();
