@@ -45,7 +45,9 @@
     1.5,
     0
    ],
-   "apart": 4
+   "apart": 4,
+   "usdz": "A1.usdz",
+   "usdzBytes": 530155
   }
  },
  "tiles": [
