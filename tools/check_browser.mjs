@@ -798,13 +798,17 @@ for (const page of PAGES) {
 // tools/xr_mock.js like the AR Viewer: set point 1 on the QR code, point 2 on
 // the second mark, and the sample's tiles must stream in round the phone, drop
 // when it walks away, and warn when the marks are the wrong distance apart.
+// On an iPhone the AR on iPhone link must point at the sample's USDZ.
 {
   const gpu = await launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
-  for (const phone of ['android', 'no-ar']) {
+  for (const phone of ['android', 'no-ar', 'iphone']) {
     const tag = `site-ar on ${phone}`;
-    const ctx = await gpu.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true });
+    const ctx = await gpu.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true,
+      ...(phone === 'iphone' ? { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1' } : {}) });
     await localThree(ctx);
     if (phone === 'android') await ctx.addInitScript({ path: join(ROOT, 'tools', 'xr_mock.js') });
+    // Safari's AR Quick Look links: <a rel="ar"> is supported
+    if (phone === 'iphone') await ctx.addInitScript(() => { const s = DOMTokenList.prototype.supports; DOMTokenList.prototype.supports = function (t) { return t === 'ar' || s.call(this, t); }; });
     const p = await ctx.newPage();
     p.on('pageerror', (e) => fail(`${tag}: uncaught script error — ${e.message}`));
     p.on('console', (m) => { if (m.type() === 'error') fail(`${tag}: console error — ${m.text()}`); });
@@ -814,6 +818,20 @@ for (const page of PAGES) {
     await p.goto(url('site-ar/index.html') + '?a=A1');
     if (!/noindex/.test(await p.$eval('meta[name="robots"]', (e) => e.content))) fail(`${tag}: the page may be listed by search engines`);
     if (!(await wait(() => !document.getElementById('goPreview').disabled, null, 'the page never got ready'))) { await ctx.close(); continue; }
+
+    const iosLink = await p.$eval('#goIOS', (a) => ({ href: a.getAttribute('href'), off: a.classList.contains('off') }));
+    if (phone === 'iphone') {
+      if (await p.isEnabled('#goAR')) fail(`${tag}: Start AR · Android is on in iPhone Safari`);
+      if (iosLink.off || !/\/site-ar\/sample\/A1\.usdz$/.test(iosLink.href || '')) fail(`${tag}: AR on iPhone does not open the sample's USDZ (${iosLink.href})`);
+      else {
+        const r = await p.evaluate((h) => fetch(h).then((x) => x.arrayBuffer().then((b) => ({ ok: x.ok, n: b.byteLength, zip: new Uint8Array(b, 0, 2).join() }))), iosLink.href);
+        if (!r.ok || r.zip !== '80,75') fail(`${tag}: the sample's USDZ did not load as a USDZ file`);
+      }
+      if (!/AR on iPhone/.test(await text('#status'))) fail(`${tag}: the page does not say to tap AR on iPhone`);
+      await ctx.close();
+      continue;
+    }
+    if (!iosLink.off || iosLink.href) fail(`${tag}: AR on iPhone is on where there is no AR Quick Look`);
 
     if (phone === 'no-ar') {
       if (await p.isEnabled('#goAR')) fail(`${tag}: Start AR is on where the browser has no AR`);

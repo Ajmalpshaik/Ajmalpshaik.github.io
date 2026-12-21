@@ -55,6 +55,10 @@ button{font:inherit;cursor:pointer}
 .btn{flex:1 1 180px;min-height:50px;padding:0 20px;border:0;border-radius:999px;font-weight:600;font-size:16px;background:#0f1114;color:#fff}
 .btn.alt{background:#fff;color:#0f1114}
 .btn:disabled{opacity:.45;cursor:not-allowed}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+a.btn img{width:1px;height:1px}
+a.btn.off{opacity:.45;cursor:not-allowed;pointer-events:none}
+.who{margin-top:14px;font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#5b6168}
 .status{margin-top:14px;font-size:14px;font-weight:500;color:#5b6168}
 .status:empty{display:none}
 .status.error{color:#b3261e}
@@ -105,19 +109,30 @@ button{font:inherit;cursor:pointer}
     </div>
 
     <p><b>On site:</b></p>
+    <p class="who">Android · exact</p>
     <ol>
-      <li>Stand next to the QR code on the floor.</li>
+      <li>Stand next to the QR code on the floor. Tap <b>Start AR · Android</b>.</li>
       <li>Aim the ring at the centre of the QR code. Tap <b>Set point 1</b>.</li>
       <li>Aim at the second mark on the floor. Tap <b>Set point 2</b>.</li>
       <li>The model lines up with the two marks. Walk slowly; nearby parts load as you go.</li>
     </ol>
+    <p class="who">iPhone · placed by hand, rough</p>
+    <ol>
+      <li>Stand next to the QR code. Tap <b>AR on iPhone</b>. The model round the QR code opens in Apple's AR viewer.</li>
+      <li>Drag the model until its green disc sits on the QR code.</li>
+      <li>Turn it with two fingers until the blue disc sits on the second mark.</li>
+      <li>Keep it at 100%: do not pinch. If the size changes, pinch back to 100%.</li>
+    </ol>
 
     <div class="go">
-      <button type="button" class="btn" id="goAR" disabled>Start AR</button>
+      <button type="button" class="btn" id="goAR" disabled>Start AR · Android</button>
+      <!-- AR Quick Look opens a link with rel="ar" whose first child is an image -->
+      <a class="btn off" id="goIOS" rel="ar" aria-disabled="true"><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="" width="1" height="1">AR on iPhone</a>
       <button type="button" class="btn alt" id="goPreview" disabled>3D preview</button>
     </div>
     <p class="status" id="status" role="status" aria-live="polite">Loading…</p>
-    <p class="note" id="noAR" hidden>AR here needs Chrome on an Android phone with Google Play Services for AR. iPhone Safari does not offer web AR yet. The 3D preview works on any phone or computer.</p>
+    <p class="note" id="noAR" hidden>Start AR needs Chrome on an Android phone with Google Play Services for AR. AR on iPhone needs Safari on an iPhone or iPad. The 3D preview works on any phone or computer.</p>
+    <p class="note" id="iosNote" hidden></p>
     <noscript><p class="status error">This page needs JavaScript.</p></noscript>
   </div>
 </main>
@@ -163,7 +178,7 @@ button{font:inherit;cursor:pointer}
 const $ = (id) => document.getElementById(id);
 const ui = {
   home: $('home'), title: $('title'), facts: $('facts'), fName: $('fName'), fAnchor: $('fAnchor'), fApart: $('fApart'), fRadius: $('fRadius'),
-  goAR: $('goAR'), goPreview: $('goPreview'), status: $('status'), noAR: $('noAR'),
+  goAR: $('goAR'), goIOS: $('goIOS'), iosNote: $('iosNote'), goPreview: $('goPreview'), status: $('status'), noAR: $('noAR'),
   stage: $('stage'), canvas: $('canvas'),
   arHud: $('arHud'), arMsg: $('arMsg'), arTiles: $('arTiles'), arCheck: $('arCheck'), arSet: $('arSet'), arAgain: $('arAgain'), arExit: $('arExit'),
   pvHud: $('pvHud'), pvTiles: $('pvTiles'), pvBack: $('pvBack'),
@@ -178,6 +193,14 @@ const CHECK_EVERY = 400;         // ms between "which tiles do I need" checks
 // the two floor marks measured on site may differ from the model by this much
 // before the page warns; phone AR is good to a few centimetres over a few metres
 const APART_WARN = 0.05;
+
+// iPhone and iPad: AR Quick Look opens a USDZ made in advance from the same
+// tiles (tools/make_site_ar_usdz.mjs). It has no site position, so the person
+// drags the model onto the marks by hand.
+const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);   // iPadOS reports itself as a Mac
+const probe = document.createElement('a');
+const quickLook = !!(probe.relList && probe.relList.supports && probe.relList.supports('ar'));
 
 const params = new URLSearchParams(location.search);
 // only a manifest on this site: the QR code cannot be pointed at someone else's files
@@ -237,9 +260,25 @@ async function init() {
     try { arOK = await navigator.xr.isSessionSupported('immersive-ar'); } catch { arOK = false; }
   }
   ui.goAR.disabled = !arOK || !anchor;
-  ui.noAR.hidden = arOK;
+  const iosOK = isAppleMobile && !!(anchor && anchor.usdz);
+  if (iosOK) {
+    ui.goIOS.href = new URL(anchor.usdz, manifestURL).href;
+    ui.goIOS.classList.remove('off');
+    ui.goIOS.removeAttribute('aria-disabled');
+    ui.iosNote.textContent = [
+      anchor.usdzBytes ? `The iPhone file is ${(anchor.usdzBytes / 1048576).toFixed(1)} MB. It downloads when you tap.` : '',
+      quickLook ? '' : 'If AR does not open, open this page in Safari.',
+    ].filter(Boolean).join(' ');
+    ui.iosNote.hidden = !ui.iosNote.textContent;
+  } else if (isAppleMobile && anchor) {
+    ui.iosNote.textContent = 'This model has no iPhone file yet. Use the 3D preview, or an Android phone for AR.';
+    ui.iosNote.hidden = false;
+  }
+  ui.noAR.hidden = arOK || iosOK;
   if (!ui.status.classList.contains('warn')) {
-    say(anchor ? '' : 'error', anchor ? (arOK ? 'Ready. Stand at the QR code and tap Start AR.' : 'Ready.') : 'This model has no QR point set, so it cannot be lined up on site.');
+    say(anchor ? '' : 'error', !anchor ? 'This model has no QR point set, so it cannot be lined up on site.'
+      : arOK ? 'Ready. Stand at the QR code and tap Start AR · Android.'
+        : iosOK ? 'Ready. Stand at the QR code and tap AR on iPhone.' : 'Ready.');
   }
   ui.goAR.addEventListener('click', startAR);
   ui.goPreview.addEventListener('click', startPreview);
@@ -583,7 +622,7 @@ function endAR() {
   ui.goAR.disabled = ui.goPreview.disabled = false;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   resize();
-  say(s.failed ? 'error' : '', s.failed || 'AR ended. Tap Start AR to go again.');
+  say(s.failed ? 'error' : '', s.failed || 'AR ended. Tap Start AR · Android to go again.');
 }
 
 // ---------------------------------------------------------------- preview
