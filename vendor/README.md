@@ -4,8 +4,8 @@ Served from this repo, so no page depends on someone else's CDN for its code.
 Two exceptions, both three.js from jsDelivr, pinned to an exact version with a
 SHA-384 fingerprint on every file:
 
-- `/toolbox/ar-viewer/`, `/toolbox/bim-viewer/` and the crane calculator's 3D
-  view load three.js 0.186.1 through an import map. The BIM Viewer's map is
+- `/toolbox/ar-viewer/`, `/toolbox/bim-viewer/`, `/site-ar/` and the crane
+  calculator's 3D view load three.js 0.186.1 through an import map. The BIM Viewer's map is
   written by `tools/pin_three.mjs`, which follows the imports so no file is left
   without a fingerprint.
 - The home page's forest and welcome load three.js 0.128.0 (`build/three.min.js`),
