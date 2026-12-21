@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<!-- Site AR test. Reached only by scanning the QR code on site: no page links
+     here, it is not in the sitemap, and search engines are asked not to list it.
+     This hides it; it does not lock it. The repository is public. -->
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Site AR</title>
+<meta name="theme-color" content="#0f1114">
+<meta name="color-scheme" content="light">
+<link rel="icon" type="image/png" sizes="64x64" href="/assets/heron/favicon-64.png">
+<!-- three.js 0.186.1, pinned, the same release as the AR Viewer. Each file carries
+     its SHA-384 fingerprint, so a browser that checks them refuses any copy that
+     differs from the npm release. GLTFLoader pulls in BufferGeometryUtils and
+     SkeletonUtils, so both are pinned too. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
+  },
+  "integrity": {
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js": "sha384-m8JoFX52V6NGv2usipnlLJKnJfL7IE8dbniPDDCSGSQv3Hm4n6PjfV6syVwfuoRc",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.core.js": "sha384-mdKeCwPEcbDvzaxwhm+MVuLoMou+E7jQqrs4tmu/n8HBYPGI1kZt0MkJxlMR4zFM",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/controls/OrbitControls.js": "sha384-LSqANrugPGTgf0eYsQTloqKWy926dOOXo2iZ9y6wLMIDEQoU9AaCLJF1Vcc7oJXr",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/loaders/GLTFLoader.js": "sha384-jmhN0si8z6E7+h0t9KiwQ71oyrC3PhTpols1FXeN/vODuFa/L4bPIe9sLbOlhjq7",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/utils/BufferGeometryUtils.js": "sha384-Rm97j4mcjlLkGsYC2LX3nZG9VU2R8lgK0QE+DmBr4thue+H7J+SHm+68If2ZLBVg",
+    "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/utils/SkeletonUtils.js": "sha384-Pozn8j5+YFr3ak8Pm90ayqDrGYn/DV7vVs/YIIqzJhzeJT0LQksoS1fZQ5lfsYlw"
+  }
+}
+</script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#0f1114;background:#d3d7db;
+  -webkit-text-size-adjust:100%;
+}
+[hidden]{display:none !important}
+.home{min-height:100%;display:flex;align-items:center;justify-content:center;padding:max(18px,env(safe-area-inset-top)) 16px max(18px,env(safe-area-inset-bottom))}
+.card{width:100%;max-width:520px;padding:24px 22px;border-radius:20px;background:#e4e7ea;box-shadow:0 10px 30px rgba(15,17,20,.12)}
+.eyebrow{font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:#5b6168}
+h1{margin:4px 0 6px;font-size:26px;line-height:1.2}
+.lede{color:#3c4248}
+.facts{margin:16px 0;padding:12px 14px;border-radius:14px;background:#d9dde1;font-size:14px}
+.facts div{display:flex;justify-content:space-between;gap:12px;padding:3px 0}
+.facts b{font-weight:600;text-align:right}
+ol{margin:6px 0 0 20px;color:#2b3036}
+ol li{margin:6px 0}
+.go{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+button{font:inherit;cursor:pointer}
+.btn{flex:1 1 180px;min-height:50px;padding:0 20px;border:0;border-radius:999px;font-weight:600;font-size:16px;background:#0f1114;color:#fff}
+.btn.alt{background:#fff;color:#0f1114}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.status{margin-top:14px;font-size:14px;font-weight:500;color:#5b6168}
+.status:empty{display:none}
+.status.error{color:#b3261e}
+.status.warn{color:#8a5a00}
+.note{margin-top:14px;font-size:13px;color:#5b6168}
+
+/* 3D view: the preview, and the picture AR draws into */
+#stage{position:fixed;inset:0;background:radial-gradient(80% 70% at 50% 35%,#e6e9ec,#c9cdd1 75%)}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+
+/* the layer over the camera (AR) or over the preview */
+.hud{
+  position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:space-between;gap:10px;pointer-events:none;
+  padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+  color:#fff;-webkit-user-select:none;user-select:none;
+}
+.hud.ar{background:rgba(15,17,20,.45)}
+.hud.ar:xr-overlay{background:transparent}
+.hud-top{display:flex;flex-direction:column;align-items:flex-start;gap:8px}
+.pill{
+  max-width:100%;padding:10px 14px;border-radius:16px;background:rgba(15,17,20,.7);font-size:15px;font-weight:500;line-height:1.35;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+}
+.pill.small{padding:6px 12px;font-size:12.5px;font-family:ui-monospace,Menlo,Consolas,monospace;letter-spacing:.02em}
+.pill.warn{background:rgba(138,90,0,.85)}
+.hud-bot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;pointer-events:auto}
+.hud button{
+  min-height:50px;padding:0 20px;border:0;border-radius:999px;background:rgba(15,17,20,.72);color:#fff;font-size:15px;font-weight:600;
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+}
+.hud button.main{background:#fff;color:#0f1114}
+.hud button:disabled{opacity:.45}
+</style>
+</head>
+<body>
+
+<main class="home" id="home">
+  <div class="card">
+    <p class="eyebrow">Site AR · test</p>
+    <h1 id="title">Model on site</h1>
+    <p class="lede">See the model at real size, 1:1, at its place on site. Only the part near you is loaded, and more loads as you walk.</p>
+
+    <div class="facts" id="facts" hidden>
+      <div><span>Model</span><b id="fName">—</b></div>
+      <div><span>QR point</span><b id="fAnchor">—</b></div>
+      <div><span>Second mark</span><b id="fApart">—</b></div>
+      <div><span>Loads within</span><b id="fRadius">—</b></div>
+    </div>
+
+    <p><b>On site:</b></p>
+    <ol>
+      <li>Stand next to the QR code on the floor.</li>
+      <li>Aim the ring at the centre of the QR code. Tap <b>Set point 1</b>.</li>
+      <li>Aim at the second mark on the floor. Tap <b>Set point 2</b>.</li>
+      <li>The model lines up with the two marks. Walk slowly; nearby parts load as you go.</li>
+    </ol>
+
+    <div class="go">
+      <button type="button" class="btn" id="goAR" disabled>Start AR</button>
+      <button type="button" class="btn alt" id="goPreview" disabled>3D preview</button>
+    </div>
+    <p class="status" id="status" role="status" aria-live="polite">Loading…</p>
+    <p class="note" id="noAR" hidden>AR here needs Chrome on an Android phone with Google Play Services for AR. iPhone Safari does not offer web AR yet. The 3D preview works on any phone or computer.</p>
+    <noscript><p class="status error">This page needs JavaScript.</p></noscript>
+  </div>
+</main>
+
+<div id="stage" hidden><canvas id="canvas" aria-label="3D view of the model"></canvas></div>
+
+<!-- AR: Chrome lifts this over the camera picture (the WebXR DOM overlay) -->
+<div class="hud ar" id="arHud" hidden>
+  <div class="hud-top">
+    <p class="pill" id="arMsg" role="status" aria-live="polite">Starting AR…</p>
+    <p class="pill small" id="arTiles"></p>
+    <p class="pill warn" id="arCheck" hidden></p>
+  </div>
+  <div class="hud-bot">
+    <button type="button" class="main" id="arSet" disabled>Set point 1</button>
+    <button type="button" id="arAgain" hidden>Align again</button>
+    <button type="button" id="arExit">Exit</button>
+  </div>
+</div>
+
+<!-- preview: tap the ground to move "you"; tiles load round you as on site -->
+<div class="hud" id="pvHud" hidden>
+  <div class="hud-top">
+    <p class="pill">Preview. Tap the ground to walk there. The ring shows the load radius.</p>
+    <p class="pill small" id="pvTiles"></p>
+  </div>
+  <div class="hud-bot">
+    <button type="button" id="pvBack">Back</button>
+  </div>
+</div>
+
+<script type="module">
+/* Site AR, test version.
+   1. manifest.json lists the model's tiles (small .glb files made from the IFC by
+      tools/make_site_ar_tiles.mjs) and the QR anchors.
+   2. In AR the person sets two points on the floor: the QR code (point 1) and a
+      second mark (point 2). The model's own two points are lined up with them,
+      at 1:1, turned to match.
+   3. Tiles within the load radius of the phone are fetched, nearest first, and
+      tiles left far behind are dropped, so the phone only ever holds the part of
+      the model round it. */
+
+const $ = (id) => document.getElementById(id);
+const ui = {
+  home: $('home'), title: $('title'), facts: $('facts'), fName: $('fName'), fAnchor: $('fAnchor'), fApart: $('fApart'), fRadius: $('fRadius'),
+  goAR: $('goAR'), goPreview: $('goPreview'), status: $('status'), noAR: $('noAR'),
+  stage: $('stage'), canvas: $('canvas'),
+  arHud: $('arHud'), arMsg: $('arMsg'), arTiles: $('arTiles'), arCheck: $('arCheck'), arSet: $('arSet'), arAgain: $('arAgain'), arExit: $('arExit'),
+  pvHud: $('pvHud'), pvTiles: $('pvTiles'), pvBack: $('pvBack'),
+};
+const say = (kind, text) => { ui.status.className = 'status ' + kind; ui.status.textContent = text; };
+
+// tiles are dropped this far beyond the load radius, so one step back and forth
+// at the edge does not fetch and drop the same tile over and over
+const DROP_MARGIN = 4;
+const MAX_LOADS = 3;             // tiles fetched at the same time
+const CHECK_EVERY = 400;         // ms between "which tiles do I need" checks
+// the two floor marks measured on site may differ from the model by this much
+// before the page warns; phone AR is good to a few centimetres over a few metres
+const APART_WARN = 0.05;
+
+const params = new URLSearchParams(location.search);
+// only a manifest on this site: the QR code cannot be pointed at someone else's files
+const manifestURL = (() => {
+  try {
+    const u = new URL(params.get('m') || '/site-ar/sample/manifest.json', location.href);
+    return u.origin === location.origin ? u.href : null;
+  } catch { return null; }
+})();
+
+let THREE, GLTFLoader, OrbitControls;
+let manifest = null, anchor = null, radius = 10;
+let view = null;                 // renderer, scene, camera, model group
+let stream = null;               // the tile streamer
+let xr = null;                   // the AR session while it runs
+let pv = null;                   // the preview while it runs
+
+init();
+
+async function init() {
+  if (!manifestURL) { say('error', 'This link points at a model that is not on this site.'); return; }
+  try {
+    const r = await fetch(manifestURL, { cache: 'no-cache' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    manifest = await r.json();
+    if (manifest.format !== 'site-ar-1' || !Array.isArray(manifest.tiles)) throw new Error('not a Site AR manifest');
+  } catch (err) {
+    say('error', 'The model list could not be loaded. Check your internet connection and scan again.');
+    return;
+  }
+  const keys = Object.keys(manifest.anchors || {});
+  const want = params.get('a');
+  anchor = manifest.anchors[want] || manifest.anchors[keys[0]] || null;
+  const rq = parseFloat(params.get('r'));
+  radius = rq >= 3 && rq <= 50 ? rq : manifest.radius || 10;
+
+  ui.title.textContent = manifest.name;
+  ui.facts.hidden = false;
+  ui.fName.textContent = `${manifest.totals.tiles} tiles · ${(manifest.totals.bytes / 1048576).toFixed(1)} MB in all`;
+  ui.fAnchor.textContent = anchor ? `${want && manifest.anchors[want] ? want : keys[0]} · ${anchor.label}` : 'none set';
+  ui.fApart.textContent = anchor ? `${anchor.apart.toFixed(2)} m from the QR code` : '—';
+  ui.fRadius.textContent = `${radius} m of you`;
+  if (want && !manifest.anchors[want]) say('warn', `QR point ${want} is not in this model. Using ${keys[0] || 'none'}.`);
+
+  try {
+    [THREE, { GLTFLoader }, { OrbitControls }] = await Promise.all([
+      import('three'), import('three/addons/loaders/GLTFLoader.js'), import('three/addons/controls/OrbitControls.js'),
+    ]);
+  } catch (err) {
+    say('error', 'The 3D engine could not be downloaded. Check your internet connection and try again.');
+    return;
+  }
+
+  ui.goPreview.disabled = false;
+  let arOK = false;
+  if (window.isSecureContext && navigator.xr && typeof navigator.xr.isSessionSupported === 'function') {
+    try { arOK = await navigator.xr.isSessionSupported('immersive-ar'); } catch { arOK = false; }
+  }
+  ui.goAR.disabled = !arOK || !anchor;
+  ui.noAR.hidden = arOK;
+  if (!ui.status.classList.contains('warn')) {
+    say(anchor ? '' : 'error', anchor ? (arOK ? 'Ready. Stand at the QR code and tap Start AR.' : 'Ready.') : 'This model has no QR point set, so it cannot be lined up on site.');
+  }
+  ui.goAR.addEventListener('click', startAR);
+  ui.goPreview.addEventListener('click', startPreview);
+}
+
+// ---------------------------------------------------------------- the 3D view
+function makeView() {
+  if (view) return view;
+  const renderer = new THREE.WebGLRenderer({ canvas: ui.canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  const scene = new THREE.Scene();
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 2.2));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(6, 12, 4);
+  scene.add(sun);
+  const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 2000);
+  // the model in its own coordinates, metres, Y up; AR and preview move this group
+  const model = new THREE.Group();
+  model.matrixAutoUpdate = false;
+  scene.add(model);
+  // the two QR points, so you can see on site that they sit on the marks
+  const pins = new THREE.Group();
+  if (anchor) {
+    for (const [p, c] of [[anchor.p1, 0x1f7a3a], [anchor.p2, 0x1d4ed8]]) {
+      const pin = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.3, 16).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: c }));
+      pin.position.set(p[0], p[1] + 0.15, p[2]);
+      pins.add(pin);
+    }
+  }
+  model.add(pins);
+  view = { renderer, scene, camera, model, pins };
+  window.addEventListener('resize', resize);
+  resize();
+  return view;
+}
+
+function resize() {
+  if (!view || (xr && view.renderer.xr.isPresenting)) return;
+  const w = window.innerWidth, h = window.innerHeight;
+  view.renderer.setSize(w, h, false);
+  view.camera.aspect = w / h;
+  view.camera.updateProjectionMatrix();
+}
+
+// ---------------------------------------------------------------- tile streaming
+// Keeps the tiles within `radius` of a point (in model metres) in the model
+// group, fetching the nearest missing ones first.
+function makeStream(group, onChange) {
+  const loader = new GLTFLoader();
+  const base = new URL('.', manifestURL);
+  const state = new Map();       // tile id -> { status: 'loading' | 'ready' | 'failed', obj }
+  let busy = 0, last = 0, here = null, bytes = 0;
+
+  const dist = (t, p) => {       // flat distance from p to the tile's box
+    const dx = Math.max(t.min[0] - p.x, 0, p.x - t.max[0]);
+    const dz = Math.max(t.min[2] - p.z, 0, p.z - t.max[2]);
+    return Math.hypot(dx, dz);
+  };
+
+  function update(p, now, force) {
+    if (!force && now - last < CHECK_EVERY) return;
+    last = now;
+    here = p.clone();
+    for (const t of manifest.tiles) {
+      const s = state.get(t.id);
+      if (s && s.status === 'ready' && dist(t, here) > radius + DROP_MARGIN) drop(t);
+    }
+    pump();
+  }
+
+  function pump() {
+    if (!here) return;
+    const need = manifest.tiles
+      .filter((t) => !state.has(t.id) && dist(t, here) <= radius)
+      .sort((a, b) => dist(a, here) - dist(b, here));
+    while (busy < MAX_LOADS && need.length) load(need.shift());
+    onChange();
+  }
+
+  async function load(t) {
+    const s = { status: 'loading', obj: null };
+    state.set(t.id, s);
+    busy++;
+    try {
+      const gltf = await loader.loadAsync(new URL(t.file, base).href);
+      if (state.get(t.id) !== s) { dispose(gltf.scene); return; }   // dropped while loading
+      s.obj = gltf.scene;
+      s.status = 'ready';
+      group.add(gltf.scene);
+      bytes += t.bytes;
+    } catch (err) {
+      s.status = 'failed';
+      // try again at the next check, after a pause, if the signal comes back
+      setTimeout(() => { if (state.get(t.id) === s) state.delete(t.id); }, 5000);
+    } finally {
+      busy--;
+      pump();
+    }
+  }
+
+  function drop(t) {
+    const s = state.get(t.id);
+    state.delete(t.id);
+    if (s && s.obj) { group.remove(s.obj); dispose(s.obj); bytes -= t.bytes; }
+  }
+
+  function info() {
+    let ready = 0, loading = 0, failed = 0;
+    for (const s of state.values()) {
+      if (s.status === 'ready') ready++; else if (s.status === 'loading') loading++; else failed++;
+    }
+    return { ready, loading, failed, total: manifest.tiles.length, bytes };
+  }
+
+  function clear() { for (const t of manifest.tiles) if (state.has(t.id)) drop(t); here = null; }
+
+  return { update, info, clear };
+}
+
+function dispose(obj) {
+  obj.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    for (const m of [].concat(o.material)) m.dispose();
+  });
+}
+
+function tilesText() {
+  const i = stream.info();
+  let t = `Tiles ${i.ready} of ${i.total} loaded · ${(i.bytes / 1048576).toFixed(2)} MB`;
+  if (i.loading) t += ` · loading ${i.loading}`;
+  if (i.failed) t += ' · weak signal, retrying';
+  return t;
+}
+
+// ---------------------------------------------------------------- AR
+// Poses come from the phone's AR runtime, the floor from its hit test, and the
+// model is held by an anchor at point 1 where Chrome offers one, so it stays put
+// while you walk. Same approach as the AR Viewer on this site.
+async function startAR() {
+  if (xr || !anchor) return;
+  makeView();
+  ui.goAR.disabled = ui.goPreview.disabled = true;
+  say('', 'Starting AR. Allow the camera if Chrome asks.');
+  ui.arHud.hidden = false;
+  let session;
+  try {
+    session = await navigator.xr.requestSession('immersive-ar', {
+      requiredFeatures: ['hit-test'],
+      optionalFeatures: ['anchors', 'dom-overlay'],
+      domOverlay: { root: ui.arHud },
+    });
+  } catch (err) {
+    ui.arHud.hidden = true;
+    ui.goAR.disabled = ui.goPreview.disabled = false;
+    say('error', xrError(err));
+    return;
+  }
+  const enabled = session.enabledFeatures ? new Set(session.enabledFeatures) : null;
+  const has = (f) => (enabled ? enabled.has(f) : true);
+  xr = {
+    session, ref: null, hitSource: null, hit: null, viewer: new THREE.Matrix4(), tracking: false,
+    step: 1,                    // 1: waiting for point 1, 2: for point 2, 3: aligned
+    want: false, h1: null, h2: null,
+    anchor: null, anchorK: null, anchors: has('anchors'),
+    base: null,                 // model -> AR space
+    reticle: new THREE.Mesh(new THREE.RingGeometry(0.07, 0.1, 40).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.95 })),
+    dot: new THREE.Mesh(new THREE.CircleGeometry(0.1, 32).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: 0x1f7a3a, depthTest: false, transparent: true, opacity: 0.9 })),
+    key: '',
+  };
+  xr.reticle.matrixAutoUpdate = false;
+  xr.reticle.renderOrder = xr.dot.renderOrder = 10;
+  xr.dot.visible = false;
+  view.scene.add(xr.reticle, xr.dot);
+  view.model.visible = false;
+  stream = makeStream(view.model, () => {});
+  ui.stage.hidden = false;
+  const { renderer } = view;
+  try {
+    renderer.xr.enabled = true;
+    renderer.xr.setReferenceSpaceType('local');
+    await renderer.xr.setSession(session);
+    session.addEventListener('end', endAR);
+    xr.ref = renderer.xr.getReferenceSpace();
+    const space = await session.requestReferenceSpace('viewer');
+    xr.hitSource = await session.requestHitTestSource({ space });
+  } catch (err) {
+    if (xr) { xr.failed = xrError(err); try { await session.end(); } catch { /* ended */ } endAR(); }
+    return;
+  }
+  session.addEventListener('select', () => { if (xr && xr.step < 3) xr.want = true; });
+  renderer.setAnimationLoop(arFrame);
+  ui.home.hidden = true;
+  syncAR();
+}
+
+function xrError(err) {
+  const t = String((err && (err.name + ' ' + err.message)) || err);
+  if (/NotAllowed|denied|permission/i.test(t)) return 'AR needs the camera. Allow camera access for this site in Chrome, then try again.';
+  if (/NotSupported/i.test(t)) return 'This phone cannot start AR in Chrome. It needs Google Play Services for AR.';
+  return 'AR could not start. (Details: ' + ((err && err.message) || err) + ')';
+}
+
+function arFrame(time, frame) {
+  if (!xr || !frame || !xr.ref) return;
+  const pose = frame.getViewerPose(xr.ref);
+  xr.tracking = !!pose;
+  if (pose) xr.viewer.fromArray(pose.transform.matrix);
+  xr.hit = null;
+  if (xr.hitSource && pose) {
+    for (const r of frame.getHitTestResults(xr.hitSource)) {
+      const hp = r.getPose(xr.ref);
+      if (!hp) continue;
+      const m = new THREE.Matrix4().fromArray(hp.transform.matrix);
+      if (new THREE.Vector3().setFromMatrixColumn(m, 1).y < 0.9) continue;   // floors only
+      xr.hit = { matrix: m, result: r };
+      break;
+    }
+  }
+  if (xr.want) { xr.want = false; setPoint(); }
+  if (xr.anchor) followAnchor(frame);
+  xr.reticle.visible = xr.step < 3 && !!xr.hit;
+  if (xr.hit) { xr.reticle.matrix.copy(xr.hit.matrix); xr.reticle.matrixWorldNeedsUpdate = true; }
+  if (xr.base) {
+    view.model.matrix.copy(xr.base);
+    view.model.matrixWorldNeedsUpdate = true;
+    view.model.updateMatrixWorld(true);
+    // where the phone is, in model metres: that is what decides the tiles
+    const me = new THREE.Vector3().setFromMatrixPosition(xr.viewer).applyMatrix4(xr.base.clone().invert());
+    stream.update(me, time);
+  }
+  syncAR();
+  view.renderer.render(view.scene, view.camera);
+}
+
+// runs inside an AR frame: an anchor can only be made from a hit of the current frame
+function setPoint() {
+  if (!xr.hit) return;
+  const p = new THREE.Vector3().setFromMatrixPosition(xr.hit.matrix);
+  if (xr.step === 1) {
+    xr.h1 = p;
+    xr.step = 2;
+    xr.dot.position.copy(p);
+    xr.dot.visible = true;
+    if (xr.anchors && typeof xr.hit.result.createAnchor === 'function') {
+      const step = xr.h1;
+      Promise.resolve(xr.hit.result.createAnchor()).then((a) => {
+        if (xr && xr.h1 === step && !xr.anchor) xr.anchor = a; else { try { a.delete(); } catch { /* gone */ } }
+      }, () => { /* no anchor: the model is held in the session's space */ });
+    }
+    return;
+  }
+  // point 2: line the model's two points up with the two marks
+  const flat = (v) => new THREE.Vector2(v.x, v.z);
+  const site = flat(p).sub(flat(xr.h1));
+  if (site.length() < 0.5) return;            // too close to point 1 to give a direction
+  xr.h2 = p;
+  const p1 = new THREE.Vector3(...anchor.p1), p2 = new THREE.Vector3(...anchor.p2);
+  const mdl = flat(p2).sub(flat(p1));
+  const yaw = Math.atan2(site.x, site.y) - Math.atan2(mdl.x, mdl.y);
+  xr.base = new THREE.Matrix4().makeTranslation(xr.h1.x, xr.h1.y, xr.h1.z)
+    .multiply(new THREE.Matrix4().makeRotationY(yaw))
+    .multiply(new THREE.Matrix4().makeTranslation(-p1.x, -p1.y, -p1.z));
+  xr.anchorK = null;
+  xr.step = 3;
+  xr.dot.visible = false;
+  view.model.visible = true;
+  const measured = site.length(), off = (measured - anchor.apart) / anchor.apart;
+  ui.arCheck.hidden = Math.abs(off) <= APART_WARN;
+  ui.arCheck.textContent = `Check the marks: ${measured.toFixed(2)} m apart on site, ${anchor.apart.toFixed(2)} m in the model. Tap Align again to redo.`;
+  xr.apart = measured;
+}
+
+// the runtime refines the anchor as it learns the site; the model moves with it
+function followAnchor(frame) {
+  const tracked = !frame.trackedAnchors || frame.trackedAnchors.has(xr.anchor);
+  const ap = tracked ? frame.getPose(xr.anchor.anchorSpace, xr.ref) : null;
+  if (!ap || !xr.base) return;
+  const a = new THREE.Matrix4().fromArray(ap.transform.matrix);
+  if (!xr.anchorK) xr.anchorK = a.clone().invert().multiply(xr.base);
+  xr.base = a.multiply(xr.anchorK);
+}
+
+function alignAgain() {
+  if (!xr) return;
+  if (xr.anchor) { try { xr.anchor.delete(); } catch { /* gone */ } }
+  Object.assign(xr, { step: 1, h1: null, h2: null, base: null, anchor: null, anchorK: null, key: '' });
+  xr.dot.visible = false;
+  view.model.visible = false;
+  ui.arCheck.hidden = true;
+  stream.clear();
+  syncAR();
+}
+
+function syncAR() {
+  if (!xr) return;
+  let msg;
+  if (!xr.tracking) msg = 'Move the phone slowly so it can see the floor.';
+  else if (xr.step === 1) msg = xr.hit ? 'Aim the ring at the centre of the QR code. Tap Set point 1.' : 'Point the phone at the floor and move it slowly.';
+  else if (xr.step === 2) msg = xr.hit ? `Aim at the second mark, ${anchor.apart.toFixed(2)} m away. Tap Set point 2.` : 'Point the phone at the floor near the second mark.';
+  else msg = 'Aligned. Green pin: QR code. Blue pin: second mark. Walk slowly.';
+  const tiles = xr.step === 3 ? tilesText() : 'Model not shown until both points are set';
+  const key = [msg, tiles, xr.step, !!xr.hit].join('|');
+  if (key === xr.key) return;
+  xr.key = key;
+  ui.arMsg.textContent = msg;
+  ui.arTiles.textContent = tiles;
+  ui.arSet.hidden = xr.step === 3;
+  ui.arSet.textContent = xr.step === 1 ? 'Set point 1' : 'Set point 2';
+  ui.arSet.disabled = !xr.hit;
+  ui.arAgain.hidden = xr.step === 1;
+}
+
+ui.arSet.addEventListener('click', () => { if (xr && xr.step < 3) xr.want = true; });
+ui.arAgain.addEventListener('click', alignAgain);
+ui.arExit.addEventListener('click', () => { if (xr) xr.session.end().catch(() => endAR()); });
+// taps on the buttons are not taps on the camera view
+ui.arHud.addEventListener('beforexrselect', (e) => { if (e.target.closest && e.target.closest('button')) e.preventDefault(); });
+
+function endAR() {
+  if (!xr) return;
+  const s = xr;
+  xr = null;
+  const { renderer, scene } = view;
+  renderer.setAnimationLoop(null);
+  try { if (s.hitSource) s.hitSource.cancel(); } catch { /* ended */ }
+  try { if (s.anchor) s.anchor.delete(); } catch { /* ended */ }
+  renderer.xr.enabled = false;
+  scene.remove(s.reticle, s.dot);
+  for (const m of [s.reticle, s.dot]) { m.geometry.dispose(); m.material.dispose(); }
+  stream.clear();
+  stream = null;
+  view.model.matrix.identity();
+  view.model.visible = true;
+  ui.arHud.hidden = true;
+  ui.arCheck.hidden = true;
+  ui.stage.hidden = true;
+  ui.home.hidden = false;
+  ui.goAR.disabled = ui.goPreview.disabled = false;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  resize();
+  say(s.failed ? 'error' : '', s.failed || 'AR ended. Tap Start AR to go again.');
+}
+
+// ---------------------------------------------------------------- preview
+// The same streaming, off site: "you" start at the QR point and tap the ground
+// to walk. Shows what a phone would load at each spot.
+function startPreview() {
+  if (xr || pv) return;
+  makeView();
+  ui.home.hidden = true;
+  ui.stage.hidden = false;
+  ui.pvHud.hidden = false;
+  resize();
+  const { scene, camera, renderer, model } = view;
+  model.matrix.identity();
+  model.visible = true;
+  const b = manifest.bounds;
+  const centre = new THREE.Vector3((b.min[0] + b.max[0]) / 2, 0, (b.min[2] + b.max[2]) / 2);
+  const span = Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2], radius * 2);
+  const start = anchor ? new THREE.Vector3(anchor.p1[0], 0, anchor.p1[2]) : centre.clone();
+  const floorY = anchor ? anchor.p1[1] : b.min[1];
+  pv = { you: new THREE.Group(), grid: new THREE.GridHelper(Math.ceil(span * 2), Math.ceil(span * 2), 0x7d838a, 0xb4b9be) };
+  pv.grid.position.set(centre.x, floorY - 0.01, centre.z);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(radius - 0.06, radius, 96).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0x1f7a3a, transparent: true, opacity: 0.8, depthWrite: false }));
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 1.7, 20).translate(0, 0.85, 0), new THREE.MeshStandardMaterial({ color: 0x1f7a3a }));
+  pv.you.add(ring, body);
+  pv.you.position.set(start.x, floorY, start.z);
+  scene.add(pv.grid, pv.you);
+  camera.position.set(start.x + span * 0.6, floorY + span * 0.7, start.z + span * 0.8);
+  pv.controls = new OrbitControls(camera, ui.canvas);
+  pv.controls.target.set(centre.x, floorY, centre.z);
+  pv.controls.update();
+  stream = makeStream(model, () => { ui.pvTiles.textContent = tilesText(); });
+  stream.update(pv.you.position, performance.now(), true);
+
+  // a tap (not a drag) on the ground moves "you"
+  const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), -floorY);
+  let down = null;
+  pv.down = (e) => { down = { x: e.clientX, y: e.clientY }; };
+  pv.up = (e) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) { down = null; return; }
+    down = null;
+    const r = ui.canvas.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.ray.intersectPlane(ground, new THREE.Vector3());
+    if (hit) { pv.you.position.set(hit.x, floorY, hit.z); stream.update(pv.you.position, performance.now(), true); }
+  };
+  ui.canvas.addEventListener('pointerdown', pv.down);
+  ui.canvas.addEventListener('pointerup', pv.up);
+  renderer.setAnimationLoop(() => { pv.controls.update(); renderer.render(scene, camera); });
+}
+
+function endPreview() {
+  if (!pv) return;
+  const { renderer, scene } = view;
+  renderer.setAnimationLoop(null);
+  ui.canvas.removeEventListener('pointerdown', pv.down);
+  ui.canvas.removeEventListener('pointerup', pv.up);
+  pv.controls.dispose();
+  scene.remove(pv.grid, pv.you);
+  pv.grid.dispose();
+  dispose(pv.you);
+  pv = null;
+  stream.clear();
+  stream = null;
+  ui.pvHud.hidden = true;
+  ui.stage.hidden = true;
+  ui.home.hidden = false;
+}
+ui.pvBack.addEventListener('click', endPreview);
+</script>
+</body>
+</html>

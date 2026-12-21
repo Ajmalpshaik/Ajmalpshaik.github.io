@@ -793,6 +793,71 @@ for (const page of PAGES) {
   }
 }
 
+// ---- Site AR: the hidden page the QR codes on site open --------------------
+// Not in PAGES: no page links to it and it has no site chrome. Runs against
+// tools/xr_mock.js like the AR Viewer: set point 1 on the QR code, point 2 on
+// the second mark, and the sample's tiles must stream in round the phone, drop
+// when it walks away, and warn when the marks are the wrong distance apart.
+{
+  const gpu = await launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  for (const phone of ['android', 'no-ar']) {
+    const tag = `site-ar on ${phone}`;
+    const ctx = await gpu.newContext({ viewport: { width: 412, height: 860 }, hasTouch: true, isMobile: true });
+    await localThree(ctx);
+    if (phone === 'android') await ctx.addInitScript({ path: join(ROOT, 'tools', 'xr_mock.js') });
+    const p = await ctx.newPage();
+    p.on('pageerror', (e) => fail(`${tag}: uncaught script error — ${e.message}`));
+    p.on('console', (m) => { if (m.type() === 'error') fail(`${tag}: console error — ${m.text()}`); });
+    p.on('response', (r) => { if (r.url().startsWith(ORIGIN) && r.status() >= 400) fail(`${tag}: ${r.status()} loading ${r.url().slice(ORIGIN.length)}`); });
+    const text = (sel) => p.$eval(sel, (e) => e.textContent.trim());
+    const wait = (fn, arg, what) => p.waitForFunction(fn, arg, { timeout: 20000 }).then(() => true, () => { fail(`${tag}: ${what}`); return false; });
+    await p.goto(url('site-ar/index.html') + '?a=A1');
+    if (!/noindex/.test(await p.$eval('meta[name="robots"]', (e) => e.content))) fail(`${tag}: the page may be listed by search engines`);
+    if (!(await wait(() => !document.getElementById('goPreview').disabled, null, 'the page never got ready'))) { await ctx.close(); continue; }
+
+    if (phone === 'no-ar') {
+      if (await p.isEnabled('#goAR')) fail(`${tag}: Start AR is on where the browser has no AR`);
+      if (!(await p.isVisible('#noAR'))) fail(`${tag}: no note says AR needs Chrome on Android`);
+      await p.click('#goPreview');
+      await wait(() => /Tiles [1-9]/.test(document.getElementById('pvTiles').textContent), null, 'the preview loaded no tiles');
+      await p.click('#pvBack');
+      await ctx.close();
+      continue;
+    }
+
+    await p.evaluate(() => { window.__xr.state.floor = { x: 0, y: 0, z: -1.5 }; });
+    await p.click('#goAR');
+    if (!(await wait(() => !document.getElementById('arSet').disabled, null, 'Set point 1 never came on'))) { await ctx.close(); continue; }
+    await p.click('#arSet');
+    await wait(() => window.__xr.state.anchors === 1, null, 'no anchor was made at point 1');
+    // the sample's second mark is 4 m from the QR code
+    await p.evaluate(() => { window.__xr.state.floor = { x: 4, y: 0, z: -1.5 }; });
+    await p.waitForTimeout(150);
+    await p.click('#arSet');
+    await wait(() => /Aligned/.test(document.getElementById('arMsg').textContent), null, 'the model was not aligned');
+    if (await p.isVisible('#arCheck')) fail(`${tag}: marks the right distance apart were flagged — ${await text('#arCheck')}`);
+    await wait(() => /Tiles 11 of 14 loaded · [\d.]+ MB$/.test(document.getElementById('arTiles').textContent), null,
+      `the tiles within 10 m did not all load (${await text('#arTiles')})`);
+    await p.evaluate(() => { window.__xr.state.phone.p = { x: 0, y: 1.5, z: 40 }; });
+    await wait(() => /^Tiles 0 of/.test(document.getElementById('arTiles').textContent), null, 'tiles were not dropped when the phone walked away');
+    await p.click('#arAgain');
+    await p.evaluate(() => { window.__xr.state.phone.p = { x: 0, y: 1.5, z: 0 }; window.__xr.state.floor = { x: 0, y: 0, z: -1.5 }; });
+    await p.waitForTimeout(150);
+    await p.click('#arSet');
+    // point 1 is taken on the next AR frame: move the floor only once it is set
+    await wait(() => window.__xr.state.anchors === 1 && document.getElementById('arSet').textContent === 'Set point 2', null, 'point 1 was not set again');
+    await p.evaluate(() => { window.__xr.state.floor = { x: 0, y: 0, z: -5 }; });
+    await p.waitForTimeout(150);
+    await p.click('#arSet');
+    await wait(() => /Aligned/.test(document.getElementById('arMsg').textContent), null, 'the model was not aligned again');
+    await wait(() => !document.getElementById('arCheck').hidden, null, 'marks 3.5 m apart (4 m in the model) were not flagged');
+    await p.click('#arExit');
+    await wait(() => !document.getElementById('home').hidden && window.__xr.state.anchors === 0, null, 'Exit did not end AR cleanly');
+    await ctx.close();
+  }
+  await gpu.close();
+}
+
 // ---- print: nothing may render as invisible ink ---------------------------
 {
   const ctx = await browser.newContext({ viewport: { width: 820, height: 1160 } });
