@@ -1,0 +1,39 @@
+name: ios
+
+# Site AR for iPhone (ios/). Nothing here can be built on Linux, so a macOS
+# runner checks it: the manifest, link and .glb code against the real sample
+# tiles, then the app and the App Clip compiled for a device, unsigned. It
+# proves the code builds, not that AR works: that needs a real iPhone.
+on:
+  pull_request:
+    paths: ['ios/**', 'site-ar/**', '.github/workflows/ios.yml']
+  push:
+    branches: [main]
+    paths: ['ios/**', 'site-ar/**', '.github/workflows/ios.yml']
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Xcode in use
+        run: xcodebuild -version
+
+      - name: Manifest, links and tile reader against the sample
+        run: |
+          swiftc -O -o "$RUNNER_TEMP/site-ar-check" ios/Shared/SiteManifest.swift ios/Shared/GLB.swift ios/Tests/main.swift
+          "$RUNNER_TEMP/site-ar-check" site-ar/sample
+
+      - name: Make the Xcode project
+        run: |
+          brew install xcodegen
+          cd ios && xcodegen generate
+
+      - name: Build the app and the App Clip (device, unsigned)
+        run: |
+          cd ios
+          xcodebuild -project SiteAR.xcodeproj -scheme SiteAR -configuration Debug \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build

@@ -1,0 +1,78 @@
+# Site AR for iPhone. The Xcode project is made from this file:
+#   brew install xcodegen && cd ios && xcodegen generate && open SiteAR.xcodeproj
+# Before running on a phone: set DEVELOPMENT_TEAM below to your Apple team ID,
+# and, if com.ajmalps.sitear is not yours to use, change both bundle IDs.
+name: SiteAR
+options:
+  bundleIdPrefix: com.ajmalps
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1"
+    DEVELOPMENT_TEAM: ""
+    CODE_SIGN_STYLE: Automatic
+targets:
+  SiteAR:
+    type: application
+    platform: iOS
+    sources: [Shared, App]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ajmalps.sitear
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Site AR
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCameraUsageDescription: Site AR uses the camera to show the model on site and to read the QR code on the floor.
+        UIRequiredDeviceCapabilities: [arkit]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: App/SiteAR.entitlements
+      properties:
+        com.apple.developer.associated-domains:
+          - applinks:ajmalps.com
+          - appclips:ajmalps.com
+    dependencies:
+      - target: SiteARClip
+    scheme: {}
+  SiteARClip:
+    type: application.on-demand-install-capable
+    platform: iOS
+    sources: [Shared, Clip]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ajmalps.sitear.Clip
+    info:
+      path: Clip/Info.plist
+      properties:
+        CFBundleDisplayName: Site AR
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSCameraUsageDescription: Site AR uses the camera to show the model on site and to read the QR code on the floor.
+        UIRequiredDeviceCapabilities: [arkit]
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        ITSAppUsesNonExemptEncryption: false
+        NSAppClip:
+          NSAppClipRequestEphemeralUserNotification: false
+          NSAppClipRequestLocationConfirmation: false
+    entitlements:
+      path: Clip/SiteARClip.entitlements
+      properties:
+        com.apple.developer.parent-application-identifiers:
+          - $(AppIdentifierPrefix)com.ajmalps.sitear
+        com.apple.developer.associated-domains:
+          - appclips:ajmalps.com
+    scheme: {}
