@@ -218,12 +218,12 @@ final class SiteARController: ObservableObject {
     // ---------------------------------------------------------------- point 2 and alignment
     func setPoint2() {
         guard step == .point2, let h1, let h2 = hit else { return }
-        let site = SIMD2(h2.x - h1.x, h2.z - h1.z)
-        guard simd_length(site) >= 0.5 else { return }      // too close to point 1 to give a direction
+        let marks = SIMD2(h2.x - h1.x, h2.z - h1.z)
+        guard simd_length(marks) >= 0.5 else { return }      // too close to point 1 to give a direction
         let p1 = SIMD3(anchor.p1[0], anchor.p1[1], anchor.p1[2])
         let mdl = SIMD2(anchor.p2[0] - anchor.p1[0], anchor.p2[2] - anchor.p1[2])
         // turn about the vertical so the model's p1 -> p2 runs along the marks' direction
-        let yaw = atan2f(site.x, site.y) - atan2f(mdl.x, mdl.y)
+        let yaw = atan2f(marks.x, marks.y) - atan2f(mdl.x, mdl.y)
 
         let arAnchor = ARAnchor(name: "site", transform: simd_float4x4(translation: h1))
         arView.session.add(anchor: arAnchor)
@@ -243,7 +243,7 @@ final class SiteARController: ObservableObject {
         marker.isEnabled = false
         step = .aligned
 
-        let measured = simd_length(site)
+        let measured = simd_length(marks)
         let off = (measured - anchor.apart) / anchor.apart
         check = abs(off) > Self.apartWarn
             ? String(format: "Check the marks: %.2f m apart on site, %.2f m in the model. Tap Align again to redo.", measured, anchor.apart)
