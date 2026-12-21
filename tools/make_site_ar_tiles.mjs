@@ -13,8 +13,13 @@
  * IFC's own coordinates, in metres, Z up, the way the IFC was exported from
  * Revit. The page lines these two points up with the two marks on site.
  *
+ * Phones need light tiles, and Revit exports carry fabrication detail AR does
+ * not need: bolts are left out, and every element is simplified so no surface
+ * moves more than 5 mm from where the IFC has it (threads, chamfers and tiny
+ * fillets go; sizes and positions stay).
+ *
  * Run:
- *   npm i --no-save web-ifc@0.0.78
+ *   npm i --no-save web-ifc@0.0.78 meshoptimizer@1.3.0
  *   node tools/make_site_ar_tiles.mjs <model.ifc> <out-dir> [options]
  *
  * Options:
@@ -22,6 +27,8 @@
  *   --tile 4                 tile size in metres (default 4)
  *   --radius 10              load radius in metres (default 10)
  *   --anchor "A1|Label|x,y,z|x,y,z"   one per QR code; points in IFC metres, Z up
+ *   --skip "IfcMechanicalFastener,IfcFastener"   IFC classes to leave out (default: bolts); "none" keeps all
+ *   --simplify 5             largest change to any surface, in mm (default 5); 0 keeps every triangle
  *
  * Example (the sample on the site):
  *   node tools/make_site_ar_tiles.mjs toolbox/bim-viewer/sample-villa.ifc site-ar/sample \
@@ -34,23 +41,30 @@ import { createRequire } from 'module';
 
 const require = createRequire(import.meta.url);
 let WebIFC;
-try { WebIFC = require('web-ifc'); } catch {
-  console.error('web-ifc is not installed. Run: npm i --no-save web-ifc@0.0.78');
+let MeshoptSimplifier;
+try {
+  WebIFC = require('web-ifc');
+  ({ MeshoptSimplifier } = await import('meshoptimizer'));
+  await MeshoptSimplifier.ready;
+} catch {
+  console.error('web-ifc or meshoptimizer is not installed. Run: npm i --no-save web-ifc@0.0.78 meshoptimizer@1.3.0');
   process.exit(1);
 }
 
 // ------------------------------------------------------------------ arguments
 const args = process.argv.slice(2);
-const pos = [], opt = { tile: 4, radius: 10, name: '', anchors: [] };
+const pos = [], opt = { tile: 4, radius: 10, name: '', anchors: [], skip: 'IfcMechanicalFastener,IfcFastener', simplify: 5 };
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '--tile') opt.tile = +args[++i];
   else if (a === '--radius') opt.radius = +args[++i];
   else if (a === '--name') opt.name = args[++i];
   else if (a === '--anchor') opt.anchors.push(args[++i]);
+  else if (a === '--skip') opt.skip = args[++i];
+  else if (a === '--simplify') opt.simplify = +args[++i];
   else pos.push(a);
 }
-if (pos.length !== 2 || !(opt.tile > 0) || !(opt.radius > 0)) {
+if (pos.length !== 2 || !(opt.tile > 0) || !(opt.radius > 0) || !(opt.simplify >= 0)) {
   console.error('Usage: node tools/make_site_ar_tiles.mjs <model.ifc> <out-dir> [--name N] [--tile 4] [--radius 10] [--anchor "A1|Label|x,y,z|x,y,z"]');
   process.exit(1);
 }
@@ -60,8 +74,18 @@ const TILES = join(OUT, 'tiles');
 // never shown: rooms, openings, annotations, Revit's room separation lines
 const SKIP = new Set([WebIFC.IFCSPACE, WebIFC.IFCOPENINGELEMENT, WebIFC.IFCOPENINGSTANDARDCASE,
   WebIFC.IFCANNOTATION, WebIFC.IFCVIRTUALELEMENT].filter((t) => typeof t === 'number'));
+// and what the person asked to leave out (bolts by default)
+const LEFT_OUT = new Map();      // type code -> elements left out
+for (const name of opt.skip.toLowerCase() === 'none' ? [] : opt.skip.split(',').map((t) => t.trim()).filter(Boolean)) {
+  const code = WebIFC[name.toUpperCase()];
+  if (typeof code !== 'number') { console.error(`--skip: ${name} is not an IFC class`); process.exit(1); }
+  SKIP.add(code);
+  LEFT_OUT.set(code, 0);
+}
 // IFC glass can be almost fully clear; below this it is hard to see in AR
 const GLASS_MIN = 0.2;
+// new normals: smooth across edges under this angle, sharp above
+const CREASE = Math.cos(35 * Math.PI / 180);
 
 // ------------------------------------------------------------------ read the IFC
 const api = new WebIFC.IfcAPI();
@@ -77,8 +101,10 @@ const coord = Array.from(api.GetCoordinationMatrix(id));
 const shapes = new Map();       // geometry id -> { pos, nor, idx } in shape space, or null
 const cells = new Map();        // "i,j" -> Map(colourKey -> { color, parts: [] })
 
+let trisIn = 0, trisOut = 0;
 api.StreamAllMeshes(id, (mesh) => {
-  if (SKIP.has(api.GetLineType(id, mesh.expressID))) return;
+  const type = api.GetLineType(id, mesh.expressID);
+  if (SKIP.has(type)) { if (LEFT_OUT.has(type)) LEFT_OUT.set(type, LEFT_OUT.get(type) + 1); return; }
   const placed = mesh.geometries;
   for (let i = 0; i < placed.size(); i++) {
     const pg = placed.get(i);
@@ -86,7 +112,11 @@ api.StreamAllMeshes(id, (mesh) => {
     if (s === undefined) { s = readShape(pg.geometryExpressID); shapes.set(pg.geometryExpressID, s); }
     if (!s) continue;
     const m = Array.from(pg.flatTransformation);
-    const world = place(s, m);
+    let world = place(s, m);
+    trisIn += world.idx.length / 3;
+    if (opt.simplify > 0) world = simplify(world, opt.simplify / 1000);
+    trisOut += world.idx.length / 3;
+    if (!world.idx.length) continue;
     const cx = (world.min[0] + world.max[0]) / 2, cz = (world.min[2] + world.max[2]) / 2;
     const key = `${Math.floor(cx / opt.tile)},${Math.floor(cz / opt.tile)}`;
     const c = pg.color;
@@ -138,6 +168,70 @@ function place(s, m) {
     for (let t = 0; t < idx.length; t += 3) { const b = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = b; }
   }
   return { pos, nor, idx, min, max };
+}
+
+// One placed element made lighter. Corners that share a position are joined,
+// meshoptimizer removes triangles while no surface moves more than `err` metres,
+// and normals are made again: smooth across edges under 35 degrees (pipes stay
+// round), sharp above (steel and boxes keep their edges).
+function simplify(w, err) {
+  const key = (x, y, z) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)},${Math.round(z * 1e4)}`;
+  const at = new Map(), wp = [];
+  const remap = new Uint32Array(w.pos.length / 3);
+  for (let v = 0; v < remap.length; v++) {
+    const k = key(w.pos[v * 3], w.pos[v * 3 + 1], w.pos[v * 3 + 2]);
+    let n = at.get(k);
+    if (n === undefined) { n = wp.length / 3; at.set(k, n); wp.push(w.pos[v * 3], w.pos[v * 3 + 1], w.pos[v * 3 + 2]); }
+    remap[v] = n;
+  }
+  const P = Float32Array.from(wp);
+  const joined = [];
+  for (let t = 0; t < w.idx.length; t += 3) {
+    const a = remap[w.idx[t]], b = remap[w.idx[t + 1]], c = remap[w.idx[t + 2]];
+    if (a !== b && b !== c && a !== c) joined.push(a, b, c);
+  }
+  let idx = Uint32Array.from(joined);
+  if (idx.length > 3) {
+    const [less] = MeshoptSimplifier.simplify(idx, P, 3, 0, err, ['ErrorAbsolute']);
+    if (less.length >= 3) idx = less;
+  }
+  // face normals, area-weighted, and the faces round each point
+  const nt = idx.length / 3, fn = new Float32Array(nt * 3), around = new Map();
+  for (let t = 0; t < nt; t++) {
+    const [a, b, c] = [idx[t * 3], idx[t * 3 + 1], idx[t * 3 + 2]];
+    const ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2];
+    const vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+    fn[t * 3] = uy * vz - uz * vy; fn[t * 3 + 1] = uz * vx - ux * vz; fn[t * 3 + 2] = ux * vy - uy * vx;
+    for (const v of [a, b, c]) { if (!around.has(v)) around.set(v, []); around.get(v).push(t); }
+  }
+  const unit = (t) => { const l = Math.hypot(fn[t * 3], fn[t * 3 + 1], fn[t * 3 + 2]) || 1; return [fn[t * 3] / l, fn[t * 3 + 1] / l, fn[t * 3 + 2] / l]; };
+  const outP = [], outN = [], outI = [], made = new Map();
+  const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+  for (let t = 0; t < nt; t++) {
+    const me = unit(t);
+    for (let k = 0; k < 3; k++) {
+      const v = idx[t * 3 + k];
+      let nx = 0, ny = 0, nz = 0;
+      for (const f of around.get(v)) {
+        const u = unit(f);
+        if (u[0] * me[0] + u[1] * me[1] + u[2] * me[2] >= CREASE) { nx += fn[f * 3]; ny += fn[f * 3 + 1]; nz += fn[f * 3 + 2]; }
+      }
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      const k2 = `${v},${Math.round(nx * 100)},${Math.round(ny * 100)},${Math.round(nz * 100)}`;
+      let o = made.get(k2);
+      if (o === undefined) {
+        o = outP.length / 3;
+        made.set(k2, o);
+        const x = P[v * 3], y = P[v * 3 + 1], z = P[v * 3 + 2];
+        outP.push(x, y, z); outN.push(nx, ny, nz);
+        if (x < min[0]) min[0] = x; if (y < min[1]) min[1] = y; if (z < min[2]) min[2] = z;
+        if (x > max[0]) max[0] = x; if (y > max[1]) max[1] = y; if (z > max[2]) max[2] = z;
+      }
+      outI.push(o);
+    }
+  }
+  return { pos: Float32Array.from(outP), nor: Float32Array.from(outN), idx: Uint32Array.from(outI), min: nt ? min : w.min, max: nt ? max : w.max };
 }
 
 // ------------------------------------------------------------------ write tiles
@@ -263,6 +357,8 @@ const manifest = {
   radius: opt.radius,
   bounds: { min: all.min.map(r3), max: all.max.map(r3) },
   totals: { tiles: tiles.length, bytes: totalBytes, tris: totalTris },
+  simplifiedMM: opt.simplify,
+  leftOut: Object.fromEntries([...LEFT_OUT].filter(([, n]) => n).map(([c, n]) => [api.GetNameFromTypeCode(c), n])),
   anchors,
   tiles,
 };
@@ -271,5 +367,7 @@ writeFileSync(join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 1) + '\
 const size = [all.max[0] - all.min[0], all.max[2] - all.min[2], all.max[1] - all.min[1]].map((v) => v.toFixed(1));
 console.log(`${manifest.name}: ${tiles.length} tiles, ${(totalBytes / 1048576).toFixed(2)} MB, ${totalTris.toLocaleString('en')} triangles`);
 console.log(`model ${size[0]} x ${size[1]} m, ${size[2]} m high; largest tile ${(Math.max(...tiles.map((t) => t.bytes)) / 1024).toFixed(0)} kB`);
+for (const [code, n] of LEFT_OUT) if (n) console.log(`left out: ${n} ${api.GetNameFromTypeCode(code)}`);
+if (opt.simplify > 0) console.log(`simplified to within ${opt.simplify} mm: ${trisIn.toLocaleString('en')} -> ${trisOut.toLocaleString('en')} triangles`);
 for (const [k, a] of Object.entries(anchors)) console.log(`anchor ${k}: points ${a.apart} m apart`);
 if (!existsSync(join(OUT, 'manifest.json'))) process.exit(1);

@@ -54,7 +54,7 @@ for key, a in manifest["anchors"].items():
     q = {"a": key}
     if not default_manifest:
         q["m"] = "/" + os.path.normpath(folder).replace("\\", "/") + "/manifest.json"
-    url = base + "?" + urlencode(q)
+    url = base + "?" + urlencode(q, safe="/")
 
     code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=2)
     code.add_data(url)

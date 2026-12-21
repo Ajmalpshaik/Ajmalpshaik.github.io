@@ -1,0 +1,13 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID.com.ajmalps.sitear", "TEAMID.com.ajmalps.sitear.Clip"],
+        "components": [{ "/": "/site-ar/*" }]
+      }
+    ]
+  },
+  "appclips": {
+    "apps": ["TEAMID.com.ajmalps.sitear.Clip"]
+  }
+}
