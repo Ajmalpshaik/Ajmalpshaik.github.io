@@ -844,9 +844,12 @@ for (const page of PAGES) {
     await p.evaluate(() => { window.__xr.state.phone.p = { x: 0, y: 1.5, z: 0 }; window.__xr.state.floor = { x: 0, y: 0, z: -1.5 }; });
     await p.waitForTimeout(150);
     await p.click('#arSet');
+    // point 1 is taken on the next AR frame: move the floor only once it is set
+    await wait(() => window.__xr.state.anchors === 1 && document.getElementById('arSet').textContent === 'Set point 2', null, 'point 1 was not set again');
     await p.evaluate(() => { window.__xr.state.floor = { x: 0, y: 0, z: -5 }; });
     await p.waitForTimeout(150);
     await p.click('#arSet');
+    await wait(() => /Aligned/.test(document.getElementById('arMsg').textContent), null, 'the model was not aligned again');
     await wait(() => !document.getElementById('arCheck').hidden, null, 'marks 3.5 m apart (4 m in the model) were not flagged');
     await p.click('#arExit');
     await wait(() => !document.getElementById('home').hidden && window.__xr.state.anchors === 0, null, 'Exit did not end AR cleanly');
