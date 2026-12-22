@@ -6,7 +6,7 @@ Each sheet holds the QR code that opens the Site AR page for that point, with
 tick marks at the middle of each side, so the centre of the code can be set
 exactly on the setting-out mark, and the position of the second mark.
 
-Run:   python3 tools/make_site_ar_qr.py site-ar/sample [--base https://ajmalps.com/site-ar/]
+Run:   python3 tools/make_site_ar_qr.py site-ar/<model> [--base https://ajmalps.com/site-ar/]
 Needs: pip install "qrcode[pil]"
 
 Print at 100% (no "fit to page"). The code is 120 mm wide on an A4 sheet.
@@ -48,12 +48,10 @@ def font(size):
     return ImageFont.load_default()
 
 
-# the page reads the manifest next to it unless the link names another one
-default_manifest = os.path.normpath(folder).replace("\\", "/") == "site-ar/sample"
+# every code names its model, so printed codes keep working whatever model the
+# page opens by default
 for key, a in manifest["anchors"].items():
-    q = {"a": key}
-    if not default_manifest:
-        q["m"] = "/" + os.path.normpath(folder).replace("\\", "/") + "/manifest.json"
+    q = {"a": key, "m": "/" + os.path.normpath(folder).replace("\\", "/") + "/manifest.json"}
     url = base + "?" + urlencode(q, safe="/")
 
     code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=2)

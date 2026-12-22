@@ -41,7 +41,7 @@ Accounts), and change the bundle IDs if `com.ajmalps.sitear` is taken. Run
 `xcodegen generate` again after any change to `project.yml`. Choose the
 SiteAR scheme and your iPhone, then Run.
 
-Without a QR link the app opens the sample villa. Universal links and the
+Without a QR link the app opens the published model. Universal links and the
 App Clip need the next part.
 
 ## Opening from the QR code (App Clip)
@@ -59,7 +59,7 @@ App Clip need the next part.
 ## Checks
 
 `.github/workflows/ios.yml` runs on a GitHub macOS machine whenever `ios/` or
-`site-ar/` changes. It reads the real sample tiles with the app's own reader
+`site-ar/` changes. It reads the published model's tiles with the app's own reader
 (`Tests/main.swift`) and builds the app and the App Clip for a device,
 unsigned. It proves the code builds; only a real iPhone on site shows whether
 AR lines up.
