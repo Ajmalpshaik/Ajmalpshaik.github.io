@@ -25,7 +25,7 @@ struct SiteManifest: Decodable {
 /// https://ajmalps.com/site-ar/?a=A1[&m=/site-ar/<project>/manifest.json][&r=10]
 enum SiteLink {
     static let host = "ajmalps.com"
-    static let defaultManifest = "/site-ar/sample/manifest.json"
+    static let defaultManifest = "/site-ar/m1077858/manifest.json"
 
     struct Parsed: Equatable {
         let manifestURL: URL

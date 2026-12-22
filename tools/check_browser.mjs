@@ -796,9 +796,9 @@ for (const page of PAGES) {
 // ---- Site AR: the hidden page the QR codes on site open --------------------
 // Not in PAGES: no page links to it and it has no site chrome. Runs against
 // tools/xr_mock.js like the AR Viewer: set point 1 on the QR code, point 2 on
-// the second mark, and the sample's tiles must stream in round the phone, drop
+// the second mark, and the published model's tiles must stream in round the phone, drop
 // when it walks away, and warn when the marks are the wrong distance apart.
-// On an iPhone the AR on iPhone link must point at the sample's USDZ.
+// On an iPhone the AR on iPhone link must point at the model's USDZ.
 {
   const gpu = await launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
   for (const phone of ['android', 'no-ar', 'iphone']) {
@@ -822,10 +822,10 @@ for (const page of PAGES) {
     const iosLink = await p.$eval('#goIOS', (a) => ({ href: a.getAttribute('href'), off: a.classList.contains('off') }));
     if (phone === 'iphone') {
       if (await p.isEnabled('#goAR')) fail(`${tag}: Start AR · Android is on in iPhone Safari`);
-      if (iosLink.off || !/\/site-ar\/sample\/A1\.usdz$/.test(iosLink.href || '')) fail(`${tag}: AR on iPhone does not open the sample's USDZ (${iosLink.href})`);
+      if (iosLink.off || !/\/site-ar\/m1077858\/A1\.usdz$/.test(iosLink.href || '')) fail(`${tag}: AR on iPhone does not open the model's USDZ (${iosLink.href})`);
       else {
         const r = await p.evaluate((h) => fetch(h).then((x) => x.arrayBuffer().then((b) => ({ ok: x.ok, n: b.byteLength, zip: new Uint8Array(b, 0, 2).join() }))), iosLink.href);
-        if (!r.ok || r.zip !== '80,75') fail(`${tag}: the sample's USDZ did not load as a USDZ file`);
+        if (!r.ok || r.zip !== '80,75') fail(`${tag}: the model's USDZ did not load as a USDZ file`);
       }
       if (!/AR on iPhone/.test(await text('#status'))) fail(`${tag}: the page does not say to tap AR on iPhone`);
       await ctx.close();
@@ -848,13 +848,13 @@ for (const page of PAGES) {
     if (!(await wait(() => !document.getElementById('arSet').disabled, null, 'Set point 1 never came on'))) { await ctx.close(); continue; }
     await p.click('#arSet');
     await wait(() => window.__xr.state.anchors === 1, null, 'no anchor was made at point 1');
-    // the sample's second mark is 4 m from the QR code
-    await p.evaluate(() => { window.__xr.state.floor = { x: 4, y: 0, z: -1.5 }; });
+    // the model's second mark is 2 m from the QR code, along +x
+    await p.evaluate(() => { window.__xr.state.floor = { x: 2, y: 0, z: -1.5 }; });
     await p.waitForTimeout(150);
     await p.click('#arSet');
     await wait(() => /Aligned/.test(document.getElementById('arMsg').textContent), null, 'the model was not aligned');
     if (await p.isVisible('#arCheck')) fail(`${tag}: marks the right distance apart were flagged — ${await text('#arCheck')}`);
-    await wait(() => /Tiles 11 of 14 loaded · [\d.]+ MB$/.test(document.getElementById('arTiles').textContent), null,
+    await wait(() => /Tiles 18 of 21 loaded · [\d.]+ MB$/.test(document.getElementById('arTiles').textContent), null,
       `the tiles within 10 m did not all load (${await text('#arTiles')})`);
     await p.evaluate(() => { window.__xr.state.phone.p = { x: 0, y: 1.5, z: 40 }; });
     await wait(() => /^Tiles 0 of/.test(document.getElementById('arTiles').textContent), null, 'tiles were not dropped when the phone walked away');
@@ -868,7 +868,7 @@ for (const page of PAGES) {
     await p.waitForTimeout(150);
     await p.click('#arSet');
     await wait(() => /Aligned/.test(document.getElementById('arMsg').textContent), null, 'the model was not aligned again');
-    await wait(() => !document.getElementById('arCheck').hidden, null, 'marks 3.5 m apart (4 m in the model) were not flagged');
+    await wait(() => !document.getElementById('arCheck').hidden, null, 'marks 3.5 m apart (2 m in the model) were not flagged');
     await p.click('#arExit');
     await wait(() => !document.getElementById('home').hidden && window.__xr.state.anchors === 0, null, 'Exit did not end AR cleanly');
     await ctx.close();

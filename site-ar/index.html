@@ -206,7 +206,7 @@ const params = new URLSearchParams(location.search);
 // only a manifest on this site: the QR code cannot be pointed at someone else's files
 const manifestURL = (() => {
   try {
-    const u = new URL(params.get('m') || '/site-ar/sample/manifest.json', location.href);
+    const u = new URL(params.get('m') || '/site-ar/m1077858/manifest.json', location.href);
     return u.origin === location.origin ? u.href : null;
   } catch { return null; }
 })();

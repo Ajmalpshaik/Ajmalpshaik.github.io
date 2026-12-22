@@ -21,10 +21,10 @@ jobs:
       - name: Xcode in use
         run: xcodebuild -version
 
-      - name: Manifest, links and tile reader against the sample
+      - name: Manifest, links and tile reader against the published model
         run: |
           swiftc -O -o "$RUNNER_TEMP/site-ar-check" ios/Shared/SiteManifest.swift ios/Shared/GLB.swift ios/Tests/main.swift
-          "$RUNNER_TEMP/site-ar-check" site-ar/sample
+          "$RUNNER_TEMP/site-ar-check" site-ar/m1077858
 
       - name: Make the Xcode project
         run: |

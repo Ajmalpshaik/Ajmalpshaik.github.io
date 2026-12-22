@@ -1,17 +1,17 @@
 // Checks for the parts of Site AR that do not need an iPhone: the manifest, the
-// QR links and the .glb reader, against the sample the website serves.
+// QR links and the .glb reader, against the model the website serves.
 // Run (macOS):  swiftc -o /tmp/site-ar-check ios/Shared/SiteManifest.swift ios/Shared/GLB.swift ios/Tests/main.swift
-//               /tmp/site-ar-check site-ar/sample
+//               /tmp/site-ar-check site-ar/m1077858
 
 import Foundation
 
 var failures = 0
 func expect(_ ok: Bool, _ what: String) { if !ok { failures += 1; print("FAIL: \(what)") } }
 
-let dir = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "site-ar/sample")
+let dir = URL(fileURLWithPath: CommandLine.arguments.count > 1 ? CommandLine.arguments[1] : "site-ar/m1077858")
 let manifest = try JSONDecoder().decode(SiteManifest.self, from: Data(contentsOf: dir.appendingPathComponent("manifest.json")))
 expect(manifest.format == "site-ar-1", "manifest format")
-expect(manifest.anchors["A1"] != nil, "sample has QR point A1")
+expect(manifest.anchors["A1"] != nil, "model has QR point A1")
 
 var tris = 0, parts = 0
 for t in manifest.tiles {
@@ -34,7 +34,7 @@ expect((try? GLB.parse(Data("not a glb".utf8))) == nil, "rejects a file that is 
 
 // QR links
 let a1 = SiteLink.parse(URL(string: "https://ajmalps.com/site-ar/?a=A1")!)
-expect(a1?.anchorKey == "A1" && a1?.manifestURL.absoluteString == "https://ajmalps.com/site-ar/sample/manifest.json", "plain QR link")
+expect(a1?.anchorKey == "A1" && a1?.manifestURL.absoluteString == "https://ajmalps.com/site-ar/m1077858/manifest.json", "plain QR link")
 let other = SiteLink.parse(URL(string: "https://ajmalps.com/site-ar/?a=B2&m=/site-ar/tower/manifest.json&r=15")!)
 expect(other?.manifestURL.absoluteString == "https://ajmalps.com/site-ar/tower/manifest.json" && other?.radius == 15, "link with model and radius")
 expect(SiteLink.parse(URL(string: "https://evil.example/site-ar/?a=A1")!) == nil, "refuses another website")

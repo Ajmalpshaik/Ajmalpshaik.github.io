@@ -30,8 +30,8 @@
  *   --skip "IfcMechanicalFastener,IfcFastener"   IFC classes to leave out (default: bolts); "none" keeps all
  *   --simplify 5             largest change to any surface, in mm (default 5); 0 keeps every triangle
  *
- * Example (the sample on the site):
- *   node tools/make_site_ar_tiles.mjs toolbox/bim-viewer/sample-villa.ifc site-ar/sample \
+ * Example (the BIM Viewer's sample villa):
+ *   node tools/make_site_ar_tiles.mjs toolbox/bim-viewer/sample-villa.ifc site-ar/villa \
  *     --name "Sample villa" --anchor "A1|Ground floor, front|2,1.5,0|6,1.5,0"
  */
 
