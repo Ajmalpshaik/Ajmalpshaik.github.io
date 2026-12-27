@@ -876,6 +876,57 @@ for (const page of PAGES) {
   await gpu.close();
 }
 
+// ---- the Tools page's liquid glass (assets/glass.js) ------------------------
+// With WebGL the canvas must hold a picture that reaches past every card, and the
+// text must keep 4.5:1 over it. Without it, or with high contrast asked for, the
+// cards must be the plain ones, not text floating on nothing.
+{
+  const gpu = await launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+  for (const w of WIDTHS) {
+    const ctx = await gpu.newContext({ viewport: { width: w, height: 900 }, reducedMotion: 'reduce' });
+    const p = await ctx.newPage();
+    p.on('console', (m) => { if (m.text().startsWith('glass:')) fail(`tools at ${w}px: ${m.text()}`); });
+    await p.goto(url('tools/index.html'));
+    await p.waitForTimeout(500);
+    if (!(await p.$('.glass-on .glass-fx'))) { fail(`tools at ${w}px: the glass never drew`); await ctx.close(); continue; }
+    const texts = await p.evaluate(() => [...document.querySelectorAll('#browser-tools :is(.chip, .eyebrow, .h3, .card p, .more, .limits)')].map((e) => {
+      const g = document.createRange(); g.selectNodeContents(e); const r = g.getBoundingClientRect(); // the words, not the box round them
+      return { t: e.textContent.trim().slice(0, 24), c: getComputedStyle(e).color.match(/\d+/g).slice(0, 3).map(Number), x: r.x + 2, y: r.y + scrollY + 2, w: r.width - 4, h: r.height - 4 };
+    }));
+    await p.addStyleTag({ content: '#browser-tools * { color: transparent !important; stroke: transparent !important; text-decoration: none !important; text-shadow: none !important; filter: none !important; -webkit-text-fill-color: transparent !important; } #browser-tools .h3 { background: none !important; } .nav { display: none !important; }' });
+    await p.waitForTimeout(600);
+    const shot = (await p.screenshot({ fullPage: true })).toString('base64');
+    const low = await p.evaluate(async ({ shot, texts }) => {
+      const img = new Image(); img.src = `data:image/png;base64,${shot}`; await img.decode();
+      const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+      const lum = (r, gg, b) => 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(b);
+      return texts.map((o) => {
+        const d = g.getImageData(o.x, o.y, o.w, o.h).data; let min = 1;
+        for (let i = 0; i < d.length; i += 4) min = Math.min(min, lum(d[i], d[i + 1], d[i + 2]));
+        return { t: o.t, r: (min + 0.05) / (lum(...o.c) + 0.05) };
+      }).sort((a, b) => a.r - b.r)[0];
+    }, { shot, texts });
+    if (process.env.VERBOSE) console.log(`glass at ${w}px: lowest contrast ${low.r.toFixed(2)} ("${low.t}")`);
+    if (low.r < 4.5) fail(`tools at ${w}px: "${low.t}" has only ${low.r.toFixed(2)}:1 over the glass`);
+    await ctx.close();
+  }
+  const plain = async (label, opts, init) => {
+    const ctx = await gpu.newContext(opts);
+    if (init) await ctx.addInitScript(init);
+    const p = await ctx.newPage();
+    await p.goto(url('tools/index.html'));
+    await p.waitForTimeout(400);
+    const bare = await p.evaluate(() => !!document.querySelector('.glass-on') || getComputedStyle(document.querySelector('a.card')).boxShadow === 'none');
+    if (bare) fail(`tools, ${label}: the cards are not the plain raised ones`);
+    await ctx.close();
+  };
+  await plain('high contrast', { contrast: 'more' });
+  await plain('no WebGL', {}, () => { HTMLCanvasElement.prototype.getContext = () => null; });
+  await gpu.close();
+}
+
 // ---- print: nothing may render as invisible ink ---------------------------
 {
   const ctx = await browser.newContext({ viewport: { width: 820, height: 1160 } });

@@ -78,9 +78,12 @@ Self-hosted in `assets/fonts/` (SIL OFL). No page asks a third party for a font.
 .pill .ghost .btns  .pill.heron                    buttons
 ```
 
-The Tools page alone cuts its cards from liquid glass (`assets/tools.css`): one
-soft orb in each card's tint sits on the page behind its top right corner, and the
-card blurs it. Reduced transparency and high contrast get solid panels.
+The Tools page alone cuts its cards from liquid glass. `assets/glass.js` draws one
+WebGL 2 canvas behind them: glossy pipes in the cards' tints, and each card as a
+clear slab that bends them at its rounded edge, with highlights that follow the
+pointer. There is no frost: the text is engraved instead, dark with a light lower lip. It draws only when something moves.
+Without WebGL 2, on paper, and for visitors who ask for less transparency or more
+contrast, the cards are the plain raised ones.
 
 If something new is needed, it is probably `.rows` or `.cards`.
 
@@ -184,7 +187,8 @@ assets/home.css         the home page's lit story and welcome
 assets/intro.js         the home page's welcome, once per visit
 assets/heron.css        what the Heron pages add, including the markup
                         tools/update_heron.py writes
-assets/tools.css        the Tools page's liquid glass cards
+assets/tools.css, glass.js
+                        the Tools page's liquid glass cards
 assets/tool.css         maps the tool pages onto the system
 assets/toolbox.css      the tools' own controls
 assets/fonts/           Geist, Geist Mono, Instrument Serif (OFL)
