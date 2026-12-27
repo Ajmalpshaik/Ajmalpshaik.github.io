@@ -79,11 +79,11 @@ Self-hosted in `assets/fonts/` (SIL OFL). No page asks a third party for a font.
 ```
 
 The Tools page alone cuts its cards from liquid glass. `assets/glass.js` draws one
-WebGL 2 canvas behind them: glossy pipes in the cards' tints, and each card as a
-clear slab that bends them at its rounded edge, with highlights that follow the
-pointer. There is no frost: the text is engraved instead, dark with a light lower lip. It draws only when something moves.
-Without WebGL 2, on paper, and for visitors who ask for less transparency or more
-contrast, the cards are the plain raised ones.
+WebGL 2 canvas behind them: each card is a clear slab on the plain page, with a
+polished edge that holds the card's tint and highlights that follow the pointer.
+The text is engraved: dark with a light lower lip. It draws only when something
+moves. Without WebGL 2, on paper, and for visitors who ask for less transparency
+or more contrast, the cards are the plain raised ones.
 
 If something new is needed, it is probably `.rows` or `.cards`.
 
