@@ -1,14 +1,86 @@
-/* The Tools tab (/tools/) only, on top of site.css. Layout only: the cards are
-   the site's own soft raised cards. */
+/* The Tools tab (/tools/) only, on top of site.css. Same cards, same layout, but
+   cut from liquid glass: soft orbs of colour sit on the page, and each card is a
+   clear lens over them. No script; without backdrop-filter they stay pale panels. */
 
 /* four cards in one row on wide screens */
 @media (min-width: 1100px) { #browser-tools .cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
-/* still to come: pressed into the page instead of raised */
-.card.soon { box-shadow: var(--neu-in); }
-.card.soon::after { display: none; }
+/* ---------- what the glass looks through ----------
+   One orb in each card's own tint, behind its top right corner. --x and --y are
+   that corner as a share of the grid, so each layout only moves the numbers. */
+#browser-tools { overflow-x: clip; } /* an orb may run off the side, the page may not scroll there */
+#browser-tools .cards {
+  position: relative; isolation: isolate;
+  --x1: .235; --y1: .17; --x2: .49; --y2: .17; --x3: .745; --y3: .17; --r: 118px;
+}
+#browser-tools .cards::before {
+  content: ""; position: absolute; z-index: -1; inset: -150px; pointer-events: none;
+  --w: (100% - 300px);
+  background:
+    radial-gradient(circle var(--r) at calc(150px + var(--w) * var(--x1)) calc(150px + var(--w) * var(--y1)), rgba(214, 160, 56, .62), rgba(214, 160, 56, .4) 55%, transparent),
+    radial-gradient(circle var(--r) at calc(150px + var(--w) * var(--x2)) calc(150px + var(--w) * var(--y2)), rgba(24, 176, 158, .6), rgba(24, 176, 158, .38) 55%, transparent),
+    radial-gradient(circle var(--r) at calc(150px + var(--w) * var(--x3)) calc(150px + var(--w) * var(--y3)), rgba(58, 107, 255, .54), rgba(58, 107, 255, .34) 55%, transparent);
+}
+@media (min-width: 760px) and (max-width: 1099.98px) {
+  #browser-tools .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); --x1: .47; --y1: .06; --x2: .97; --y2: .06; --x3: .47; --y3: .6; }
+}
+@media (max-width: 759.98px) {
+  #browser-tools .cards { grid-template-columns: minmax(0, 1fr); --x1: .92; --y1: .03; --x2: .92; --y2: .3; --x3: .92; --y3: .56; --r: 100px; }
+}
+
+/* ---------- the glass ---------- */
+#browser-tools .card {
+  border-radius: 28px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .5), rgba(255, 255, 255, .2) 45%, rgba(255, 255, 255, .34));
+  -webkit-backdrop-filter: blur(16px) saturate(1.7); backdrop-filter: blur(16px) saturate(1.7);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, .95), inset 1px 0 1px rgba(255, 255, 255, .6),
+    inset 0 -1px 1px rgba(255, 255, 255, .55), inset 0 -14px 26px -14px rgba(255, 255, 255, .75),
+    0 1px 2px rgba(70, 78, 88, .16), 0 18px 38px -12px rgba(70, 78, 88, .38);
+}
+/* the thick, curved edge: light gathers there and the colour behind runs stronger */
+#browser-tools .card::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 7px; pointer-events: none;
+  background: linear-gradient(135deg, rgba(255, 255, 255, .85), rgba(255, 255, 255, .08) 32%, rgba(255, 255, 255, .04) 66%, rgba(255, 255, 255, .7));
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  filter: blur(1.5px);
+}
+#browser-tools .card::after { display: none; } /* the orb behind does this job now */
+#browser-tools .card > * { position: relative; }
+
+#browser-tools a.card:hover {
+  background-color: rgba(255, 255, 255, .14);
+  box-shadow:
+    inset 0 1px 1px #fff, inset 1px 0 1px rgba(255, 255, 255, .7),
+    inset 0 -1px 1px rgba(255, 255, 255, .7), inset 0 -16px 30px -14px rgba(255, 255, 255, .9),
+    0 2px 4px rgba(70, 78, 88, .16), 0 28px 52px -14px rgba(70, 78, 88, .46);
+}
+#browser-tools a.card:active { transform: scale(.985); transition-duration: .1s; }
+
+/* a bead of the same glass; no second blur, so the label stays sharp */
+#browser-tools .chip {
+  background: rgba(255, 255, 255, .42);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, .95), inset 0 -1px 1px rgba(255, 255, 255, .5), 0 1px 3px rgba(70, 78, 88, .22);
+}
+
+/* still to come: thinner glass lying flat on the page instead of raised */
+#browser-tools .card.soon {
+  background: rgba(255, 255, 255, .16);
+  box-shadow: inset 0 2px 8px rgba(108, 114, 121, .28), inset 0 0 0 1px rgba(255, 255, 255, .5);
+}
 
 /* the one safety line under the cards */
-.note.limits { margin-top: clamp(20px, 2.4vw, 30px); max-width: 72ch; }
+.note.limits { position: relative; margin-top: clamp(20px, 2.4vw, 30px); max-width: 72ch; }
 
-@media print { .card.soon { box-shadow: none; border: 1px solid #ccc; } }
+/* asked for less see-through, or more contrast: solid panels, no orbs */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  #browser-tools .cards::before, #browser-tools .card::before { display: none; }
+  #browser-tools .card, #browser-tools .card.soon { background: var(--bg-3); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+@media (prefers-contrast: more) { #browser-tools .card, #browser-tools .card.soon, #browser-tools a.card:hover { box-shadow: inset 0 0 0 2px var(--mute); } }
+
+@media print {
+  #browser-tools .cards::before, #browser-tools .card::before { display: none; }
+  #browser-tools .card, #browser-tools .card.soon, #browser-tools .chip { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; border: 1px solid #ccc; }
+}
